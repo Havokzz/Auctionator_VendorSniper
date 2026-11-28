@@ -4,9 +4,11 @@ local _, VS = ...
 --
 -- With the "Sell to vendor" setting on, every purchase is marked: VendorSniperDB.toSell["Name-Realm"][itemID]
 -- = how many units are still to be sold. Purchases arrive by mail, so they're sold once they're in the bags.
--- Only as many units as were bought get sold, so copies the player already had are left alone. A stack
--- holding more than what's marked (bought units that merged with the player's own) is left alone too:
--- splitting stacks isn't worth the risk, and the rest stays marked for when it's possible.
+-- Only as many units as were bought get sold, so copies the player already had are left alone. When bought
+-- units merged with the player's own stack (a rogue's Blinding Powder, a tailor's cloth), the marked amount
+-- is split off into a free bag slot first and that new stack is sold; without a free slot they stay marked.
+-- Items the game says vendors won't buy (hasNoValue) lose their marks, and Vendor Deals stops listing them
+-- (VendorSniperDB.noVendor[itemID] = true).
 --
 -- With "Sell junk" on, grey (poor quality) items in the bags are sold at every merchant too.
 
@@ -15,11 +17,14 @@ local AutoSell = VS.AutoSell
 
 local SELL_BATCH = 10      -- items sold at once
 local SELL_INTERVAL = 0.2 -- seconds between batches, so the merchant keeps up
+local SPLIT_WAIT = 0.5    -- seconds for a split-off stack to land in its slot before selling it
+local REFUSAL_WAIT = 1.5  -- seconds after the last sale before checking which ones the merchant refused
 local BAGS = { 0, 1, 2, 3, 4 }
 
 local merchantOpen = false
 local selling = false
 local blocked = false -- the game refused our selling call: stop until the next merchant visit
+local refusalSeen = false -- the merchant said it doesn't buy an item, during this visit's selling
 
 local function Marked(create)
   VendorSniperDB.toSell = VendorSniperDB.toSell or {}
@@ -74,10 +79,32 @@ local function SellsJunk()
   return VS.GetSetting("sellJunk") == true
 end
 
+-- True for items the game showed vendors won't buy, though their vendor price says otherwise.
+function AutoSell.VendorsRefuse(itemID)
+  return VendorSniperDB.noVendor ~= nil and VendorSniperDB.noVendor[itemID] == true
+end
+
+-- A bag slot that's empty and takes any item (not a profession bag): bag, slot; or nil.
+local function FreeSlot()
+  for _, bag in ipairs(BAGS) do
+    local free, bagType = C_Container.GetContainerNumFreeSlots(bag)
+    if free and free > 0 and bagType == 0 then
+      for slot = 1, C_Container.GetContainerNumSlots(bag) do
+        if not C_Container.GetContainerItemID(bag, slot) then
+          return bag, slot
+        end
+      end
+    end
+  end
+end
+
 -- The next bag slot to sell: bag, slot, itemID, count, link, isJunk. Marked purchases (stacks no bigger
 -- than what's marked) and, with Sell junk on, grey items. Skips locked items, items vendors don't buy, and
 -- slots in `sent` (already sold this visit, possibly not gone from the bag yet).
-local function NextSale(sent)
+-- Also fills visit.merged with a stack holding more than what's marked (bought units merged with the
+-- player's own), not split yet this visit, and visit.noValue with marked items vendors won't buy.
+local function NextSale(sent, visit)
+  visit.merged = nil
   local marked = AutoSell.IsOn() and Marked(false) or nil
   if marked and next(marked) == nil then
     marked = nil
@@ -89,15 +116,57 @@ local function NextSale(sent)
   for _, bag in ipairs(BAGS) do
     for slot = 1, C_Container.GetContainerNumSlots(bag) do
       local info = C_Container.GetContainerItemInfo(bag, slot)
-      if info and info.itemID and not info.isLocked and not info.hasNoValue and not sent[bag * 1000 + slot] then
-        local left = marked and marked[info.itemID]
+      local left = info and info.itemID and marked and marked[info.itemID]
+      local skip = sent[bag * 1000 + slot] or visit.keep[bag * 1000 + slot]
+      if left and info.hasNoValue then
+        visit.noValue[info.itemID] = info.hyperlink or true
+      elseif info and info.itemID and not info.isLocked and not info.hasNoValue and not skip then
         if left and info.stackCount <= left then
           return bag, slot, info.itemID, info.stackCount, info.hyperlink, false
         elseif junk and info.quality == Enum.ItemQuality.Poor then
           return bag, slot, info.itemID, info.stackCount, info.hyperlink, true
+        elseif left and not visit.merged and not visit.splitTried[info.itemID] then
+          visit.merged = { bag = bag, slot = slot, itemID = info.itemID, amount = left, link = info.hyperlink }
         end
       end
     end
+  end
+end
+
+-- Splits the marked units off a merged stack into a free bag slot, so they can be sold on their own.
+-- True if a split was started.
+local function SplitOff(merged, visit)
+  visit.splitTried[merged.itemID] = true
+  if CursorHasItem() or not C_Container.SplitContainerItem or not C_Container.PickupContainerItem then
+    return false
+  end
+  local freeBag, freeSlot = FreeSlot()
+  if not freeBag then
+    visit.noRoom[merged.itemID] = merged.link or true
+    return false
+  end
+  C_Container.SplitContainerItem(merged.bag, merged.slot, merged.amount)
+  if CursorHasItem() then
+    C_Container.PickupContainerItem(freeBag, freeSlot)
+  end
+  if CursorHasItem() then
+    ClearCursor() -- couldn't place it: back to where it came from
+    return false
+  end
+  -- what's left in the original slot is the player's own, even if it's no more than what's marked
+  visit.keep[merged.bag * 1000 + merged.slot] = true
+  VS.Debug("split %d of %s off your own stack to sell them", merged.amount, merged.link or merged.itemID)
+  return true
+end
+
+-- Marked items vendors won't buy: forget their marks, and keep them out of Vendor Deals.
+local function ForgetNoValue(noValue)
+  for itemID, link in pairs(noValue) do
+    Unmark(itemID, AutoSell.MarkedCount(itemID))
+    VendorSniperDB.noVendor = VendorSniperDB.noVendor or {}
+    VendorSniperDB.noVendor[itemID] = true
+    VS.Print("vendors won't buy %s, though the game gives it a vendor price. It isn't marked to sell anymore,"
+      .. " and Vendor Deals won't list it again.", type(link) == "string" and link or ("item " .. itemID))
   end
 end
 
@@ -108,24 +177,65 @@ local function SellAll()
   selling = true
   local sold, earned, junkSold, junkEarned = 0, 0, 0, 0
   local sent = {} -- bag * 1000 + slot of every slot sold this visit
-  local function Finish()
+  local visit = { splitTried = {}, noRoom = {}, noValue = {}, keep = {} } -- see NextSale and SplitOff
+  local sales = {} -- { bag, slot, itemID, count, link, isJunk, price } of every sale sent, checked afterwards
+  refusalSeen = false
+
+  -- A sale the merchant refused leaves the item where it was. Some items have a vendor price, yet vendors
+  -- won't take them (Blinding Powder): their marks are forgotten, and Vendor Deals stops listing them.
+  local function CheckRefused()
+    for _, sale in ipairs(sales) do
+      local info = C_Container.GetContainerItemInfo(sale.bag, sale.slot)
+      if info and info.itemID == sale.itemID and info.stackCount == sale.count and not info.isLocked
+        and (refusalSeen or not ERR_VENDOR_DOESNT_BUY) then
+        if sale.isJunk then
+          junkSold, junkEarned = junkSold - sale.count, junkEarned - sale.price * sale.count
+        else
+          sold, earned = sold - sale.count, earned - sale.price * sale.count
+          visit.noValue[sale.itemID] = sale.link or true
+        end
+      end
+    end
+  end
+
+  local function Report()
     selling = false
+    CheckRefused()
     if sold > 0 then
       VS.Print("sold %d marked item%s to the vendor for %s.", sold, sold == 1 and "" or "s", VS.FormatMoney(earned))
     end
     if junkSold > 0 then
       VS.Print("sold %d junk item%s for %s.", junkSold, junkSold == 1 and "" or "s", VS.FormatMoney(junkEarned))
     end
+    for itemID, link in pairs(visit.noRoom) do
+      VS.Print("the %d %s you bought merged with your own, and there's no free bag slot to split them off."
+        .. " They stay marked to sell next time.", AutoSell.MarkedCount(itemID),
+        type(link) == "string" and link or ("item " .. itemID))
+    end
+    ForgetNoValue(visit.noValue)
   end
+
+  local function Finish()
+    if #sales > 0 then
+      C_Timer.After(REFUSAL_WAIT, Report) -- by then a sold item has left its slot
+    else
+      Report()
+    end
+  end
+
   local function Step()
     for _ = 1, SELL_BATCH do
       if not merchantOpen or blocked then
         Finish()
         return
       end
-      local bag, slot, itemID, count, link, isJunk = NextSale(sent)
+      local bag, slot, itemID, count, link, isJunk = NextSale(sent, visit)
       if not bag then
-        Finish()
+        if visit.merged and not InCombatLockdown() and SplitOff(visit.merged, visit) then
+          C_Timer.After(SPLIT_WAIT, Step) -- then the split-off stack is sold like any other
+        else
+          Finish()
+        end
         return
       end
       sent[bag * 1000 + slot] = true
@@ -135,6 +245,8 @@ local function SellAll()
         return
       end
       local sellPrice = VS.ItemData.GetSellInfo(itemID) or 0
+      sales[#sales + 1] = { bag = bag, slot = slot, itemID = itemID, count = count, link = link, isJunk = isJunk,
+        price = sellPrice }
       if isJunk then
         junkSold = junkSold + count
         junkEarned = junkEarned + sellPrice * count
@@ -163,7 +275,15 @@ events:RegisterEvent("MERCHANT_SHOW")
 events:RegisterEvent("MERCHANT_CLOSED")
 VS.SafeRegister(events, "ADDON_ACTION_BLOCKED")
 VS.SafeRegister(events, "ADDON_ACTION_FORBIDDEN")
+VS.SafeRegister(events, "UI_ERROR_MESSAGE")
 events:SetScript("OnEvent", function(_, event, addon, func)
+  if event == "UI_ERROR_MESSAGE" then
+    -- payload: error type, message
+    if selling and ERR_VENDOR_DOESNT_BUY and func == ERR_VENDOR_DOESNT_BUY then
+      refusalSeen = true
+    end
+    return
+  end
   if event == "ADDON_ACTION_BLOCKED" or event == "ADDON_ACTION_FORBIDDEN" then
     -- only while selling: Alt+click disenchanting also uses UseContainerItem, and reports its own blocks
     if addon == VS.name and selling and tostring(func):find("UseContainerItem") then

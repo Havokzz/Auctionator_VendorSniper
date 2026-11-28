@@ -352,8 +352,10 @@ local function CheckItem(scan, itemID, minProfit)
       value, via, outcomes = sellPrice, "vendor", nil
     end
   end
-  -- found sold out after this scan started: its results are older than that, so leave it out
-  if value - item.price < minProfit or (removedAt[itemID] or 0) >= scan.startedAt then
+  -- found sold out after this scan started: its results are older than that, so leave it out. Items the
+  -- game showed vendors won't buy aren't vendor deals, whatever their vendor price says.
+  if value - item.price < minProfit or (removedAt[itemID] or 0) >= scan.startedAt
+    or (via == "vendor" and VS.AutoSell.VendorsRefuse(itemID)) then
     scan.deals[itemID] = nil
     return true
   end
