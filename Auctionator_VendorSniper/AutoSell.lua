@@ -7,8 +7,9 @@ local _, VS = ...
 -- Only as many units as were bought get sold, so copies the player already had are left alone. When bought
 -- units merged with the player's own stack (a rogue's Blinding Powder, a tailor's cloth), the marked amount
 -- is split off into a free bag slot first and that new stack is sold; without a free slot they stay marked.
--- Items the game says vendors won't buy (hasNoValue) lose their marks, and Vendor Deals stops listing them
--- (VendorSniperDB.noVendor[itemID] = true).
+-- Items vendors won't buy (the bag says hasNoValue, or the merchant refused the sale) lose their marks on
+-- every character, and Vendor Deals stops listing them (VendorSniperDB.noVendor[itemID] = true). Marks are
+-- checked for this at every merchant, even with Sell to vendor off.
 --
 -- With "Sell junk" on, grey (poor quality) items in the bags are sold at every merchant too.
 
@@ -105,10 +106,12 @@ end
 -- player's own), not split yet this visit, and visit.noValue with marked items vendors won't buy.
 local function NextSale(sent, visit)
   visit.merged = nil
-  local marked = AutoSell.IsOn() and Marked(false) or nil
+  -- marks are checked for items vendors won't buy even with Sell to vendor off; only sold with it on
+  local marked = Marked(false)
   if marked and next(marked) == nil then
     marked = nil
   end
+  local sellMarked = AutoSell.IsOn()
   local junk = SellsJunk()
   if not marked and not junk then
     return nil
@@ -121,6 +124,7 @@ local function NextSale(sent, visit)
       if left and info.hasNoValue then
         visit.noValue[info.itemID] = info.hyperlink or true
       elseif info and info.itemID and not info.isLocked and not info.hasNoValue and not skip then
+        left = sellMarked and left
         if left and info.stackCount <= left then
           return bag, slot, info.itemID, info.stackCount, info.hyperlink, false
         elseif junk and info.quality == Enum.ItemQuality.Poor then
@@ -159,10 +163,12 @@ local function SplitOff(merged, visit)
   return true
 end
 
--- Marked items vendors won't buy: forget their marks, and keep them out of Vendor Deals.
+-- Marked items vendors won't buy: forget their marks on every character, and keep them out of Vendor Deals.
 local function ForgetNoValue(noValue)
   for itemID, link in pairs(noValue) do
-    Unmark(itemID, AutoSell.MarkedCount(itemID))
+    for _, marked in pairs(VendorSniperDB.toSell or {}) do
+      marked[itemID] = nil
+    end
     VendorSniperDB.noVendor = VendorSniperDB.noVendor or {}
     VendorSniperDB.noVendor[itemID] = true
     VS.Print("vendors won't buy %s, though the game gives it a vendor price. It isn't marked to sell anymore,"
@@ -296,7 +302,9 @@ events:SetScript("OnEvent", function(_, event, addon, func)
   if event == "MERCHANT_SHOW" then
     merchantOpen = true
     blocked = false
-    if AutoSell.IsOn() or SellsJunk() then
+    local marked = Marked(false)
+    -- with marks and Sell to vendor off, nothing is sold, but items vendors won't buy are still found
+    if AutoSell.IsOn() or SellsJunk() or (marked and next(marked) ~= nil) then
       -- give the merchant window a moment to finish opening
       C_Timer.After(0.3, function()
         local ok, err = pcall(SellAll)
