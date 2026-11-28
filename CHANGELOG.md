@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.3
+
+- Sell to vendor: some items have a vendor price, but vendors won't buy them (Blinding Powder). Vendor Deals kept buying them, and the tooltip's "will be sold" count kept climbing. Now the first merchant visit clears their marks on all your characters, even with Sell to vendor off, says so in chat, and Vendor Deals stops listing them.
+- Sell to vendor: bought units that merged with a stack you already had (a rogue's Blinding Powder, a tailor's cloth) were never sold. The bought amount is now split off into a free bag slot and sold, and your own units stay.
+
 ## 1.5.2
 
 - Recipe items (Pattern:, Plans:, Recipe: and so on) now show the craft's profit, what it sells for and what its reagents cost, as 1.5.0 meant them to. The lines sit right under Auctionator's.
