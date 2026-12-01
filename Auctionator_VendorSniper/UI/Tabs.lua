@@ -1,11 +1,12 @@
 local _, VS = ...
 
--- Adds our tabs to the auction house window. LibAHTab (shipped with Auctionator) adds tabs without
--- tainting the auction house; if it's missing, a toggle button is used instead.
+-- Adds our tab to the auction house window: one Vendor Sniper tab, with Vendor Deals and Crafting as tabs
+-- inside it. LibAHTab (shipped with Auctionator) adds tabs without tainting the auction house; if it's
+-- missing, a toggle button is used instead.
 
 local UI = VS.UI
 local created = false
-local ourTabs = {} -- our tab buttons, first one first; the second, and any later LibAHTab tab, follows the first
+local ourTabs = {} -- our auction house tab button; any LibAHTab tab added after it follows it
 
 -- Some add-ons place their own auction house tab by hand, right after Auctionator's tabs, which is where
 -- LibAHTab puts ours. These find a shown button, other than ours, sitting on top of one of our tabs.
@@ -135,15 +136,148 @@ local function CheckTabsSoon()
   C_Timer.After(1, CheckTabs)
 end
 
-local function CreateFallbackToggle(dealsTab)
-  UI.Background(dealsTab, 0.05, 0.05, 0.05, 0.97)
-  dealsTab:SetFrameLevel(AuctionHouseFrame:GetFrameLevel() + 20)
-  local toggle = UI.Button(AuctionHouseFrame, "Vendor Deals", 110, 22)
+-- The Vendor Sniper tab -------------------------------------------------------------------------------
+-- One auction house tab, so we take one place on the auction house's tab bar. Inside it, a row of tabs
+-- along the top switches between the Vendor Deals and Crafting panels; the panel shown last is shown
+-- again next time (VendorSniperDB.sniperView).
+
+local INNER_TABS_HEIGHT = 30 -- the row of inner tabs; the panels start below it
+local INSET_OVERLAP = 3      -- the inner tabs reach this far over the inset's top border, so they join it
+local PANEL_PADDING = { left = 6, right = 4, bottom = 4 } -- keeps the panels inside the inset's border
+local VIEWS = {
+  { key = "deals", label = "Vendor Deals", title = "Vendor Sniper: Vendor Deals" },
+  { key = "crafting", label = "Crafting", title = "Vendor Sniper: Crafting Profits" },
+}
+
+local container -- the frame the auction house tab shows; holds the inner tabs and both panels
+
+local function ViewIndex(key)
+  for i, view in ipairs(VIEWS) do
+    if view.key == key then
+      return i
+    end
+  end
+  return 1
+end
+
+-- Shows one panel ("deals" or "crafting") and selects its inner tab.
+function UI.ShowSniperView(key)
+  if not container then
+    return
+  end
+  local index = ViewIndex(key)
+  VendorSniperDB.sniperView = VIEWS[index].key
+  if container.blizzardTabs then
+    PanelTemplates_SetTab(container, index)
+  else
+    for i, tab in ipairs(container.Tabs) do
+      if i == index then
+        tab:LockHighlight()
+      else
+        tab:UnlockHighlight()
+      end
+    end
+  end
+  for i, view in ipairs(VIEWS) do
+    container.panels[view.key]:SetShown(i == index)
+  end
+  if container:IsShown() and AuctionHouseFrame.SetTitle then
+    AuctionHouseFrame:SetTitle(VIEWS[index].title)
+  end
+end
+
+-- True while the Vendor Sniper tab is open in the auction house.
+function UI.IsSniperTabShown()
+  return container ~= nil and container:IsVisible()
+end
+
+-- An inner tab: Blizzard's top tab when the game has it (true as the second value), else a plain button.
+local function CreateInnerTab(index, view)
+  local name = container:GetName() .. "Tab" .. index -- the name Blizzard's tab functions look for
+  local ok, tab = pcall(CreateFrame, "Button", name, container, "PanelTopTabButtonTemplate")
+  local blizzard = ok and tab and PanelTemplates_TabResize and PanelTemplates_SetTab and PanelTemplates_SetNumTabs
+  if blizzard then
+    tab:SetText(view.label)
+    local function Resize()
+      PanelTemplates_TabResize(tab, 20, nil, 70)
+    end
+    Resize()
+    tab:HookScript("OnShow", Resize) -- the text's width is only right once it's shown
+  else
+    tab = UI.Button(container, view.label, 110, 22)
+  end
+  tab:SetID(index)
+  tab:SetScript("OnClick", function()
+    UI.ShowSniperView(view.key)
+    if PlaySound and SOUNDKIT then
+      PlaySound(SOUNDKIT.IG_CHARACTER_INFO_TAB)
+    end
+  end)
+  return tab, blizzard and true or false
+end
+
+local function CreateContainer()
+  container = CreateFrame("Frame", "VendorSniperTab", AuctionHouseFrame)
+  UI.AnchorInAuctionHouse(container)
+  -- a bordered inset behind the panels, which the inner tabs stand on, as in Blizzard's own windows
+  local ok, inset = pcall(CreateFrame, "Frame", nil, container, "InsetFrameTemplate")
+  if ok and inset then
+    inset:SetFrameLevel(container:GetFrameLevel()) -- under the panels and the tabs
+    inset:SetPoint("TOPLEFT", container, "TOPLEFT", 0, -INNER_TABS_HEIGHT + INSET_OVERLAP)
+    inset:SetPoint("BOTTOMRIGHT", container, "BOTTOMRIGHT")
+  else
+    local line = container:CreateTexture(nil, "ARTWORK")
+    line:SetColorTexture(1, 0.82, 0, 0.35)
+    line:SetHeight(1)
+    line:SetPoint("TOPLEFT", container, "TOPLEFT", 0, -INNER_TABS_HEIGHT)
+    line:SetPoint("TOPRIGHT", container, "TOPRIGHT", 0, -INNER_TABS_HEIGHT)
+  end
+  container.panels = {
+    deals = UI.CreateDealsTab(container),
+    crafting = UI.CreateCraftingTab(container),
+  }
+  for _, panel in pairs(container.panels) do
+    panel:ClearAllPoints()
+    panel:SetPoint("TOPLEFT", container, "TOPLEFT", PANEL_PADDING.left, -INNER_TABS_HEIGHT)
+    panel:SetPoint("BOTTOMRIGHT", container, "BOTTOMRIGHT", -PANEL_PADDING.right, PANEL_PADDING.bottom)
+  end
+  container:Hide() -- hidden until its auction house tab is clicked (and so the window title stays as it is)
+  container.Tabs = {}
+  container.blizzardTabs = true
+  local previous
+  for i, view in ipairs(VIEWS) do
+    local tab, blizzard = CreateInnerTab(i, view)
+    container.blizzardTabs = container.blizzardTabs and blizzard
+    if previous then
+      tab:SetPoint("BOTTOMLEFT", previous, "BOTTOMRIGHT", 2, 0)
+    else
+      -- right of the character portrait in the auction house's top-left corner
+      tab:SetPoint("BOTTOMLEFT", container, "TOPLEFT", 58, -INNER_TABS_HEIGHT)
+    end
+    container.Tabs[i] = tab
+    previous = tab
+  end
+  if container.blizzardTabs then
+    PanelTemplates_SetNumTabs(container, #VIEWS)
+  end
+  -- the auction house tab sets the window title when it's clicked; this shows the inner tab's instead
+  container:SetScript("OnShow", function()
+    UI.ShowSniperView(VendorSniperDB.sniperView)
+  end)
+  UI.ShowSniperView(VendorSniperDB.sniperView)
+  return container
+end
+
+local function CreateFallbackToggle()
+  UI.Background(container, 0.05, 0.05, 0.05, 0.97)
+  container:SetFrameLevel(AuctionHouseFrame:GetFrameLevel() + 20)
+  local toggle = UI.Button(AuctionHouseFrame, "Vendor Sniper", 110, 22)
   toggle:SetPoint("TOPRIGHT", AuctionHouseFrame, "TOPRIGHT", -30, -2)
   toggle:SetScript("OnClick", function()
-    dealsTab:SetShown(not dealsTab:IsShown())
+    container:SetShown(not container:IsShown())
   end)
-  VS.Print("LibAHTab wasn't found, so Vendor Deals opens from a button at the top of the auction house instead of a tab.")
+  VS.Print("LibAHTab wasn't found, so Vendor Sniper opens from a button at the top of the auction house instead of a"
+    .. " tab.")
 end
 
 local function CreateTabs()
@@ -151,18 +285,16 @@ local function CreateTabs()
     return
   end
   created = true
-  local dealsTab = UI.CreateDealsTab(AuctionHouseFrame)
-  local craftingTab = UI.CreateCraftingTab(AuctionHouseFrame)
+  CreateContainer()
 
   local LibAHTab = LibStub and LibStub("LibAHTab-1-0", true)
   if LibAHTab then
-    LibAHTab:CreateTab("VendorSniper_Deals", dealsTab, "Vendor Deals", "Vendor Sniper: Vendor Deals")
-    LibAHTab:CreateTab("VendorSniper_Crafting", craftingTab, "Crafting", "Vendor Sniper: Crafting Profits")
+    LibAHTab:CreateTab("VendorSniper", container, "Vendor Sniper", "Vendor Sniper")
     if LibAHTab.GetButton then
-      ourTabs = { LibAHTab:GetButton("VendorSniper_Deals"), LibAHTab:GetButton("VendorSniper_Crafting") }
+      ourTabs = { LibAHTab:GetButton("VendorSniper") }
     end
   else
-    CreateFallbackToggle(dealsTab)
+    CreateFallbackToggle()
   end
 end
 
