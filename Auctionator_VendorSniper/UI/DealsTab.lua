@@ -286,9 +286,11 @@ function UI.CreateDealsTab(parent)
   scanButton:SetScript("OnLeave", function()
     GameTooltip:Hide()
   end)
+  local profitsButton = UI.ProfitsButton(panel)
+  profitsButton:SetPoint("TOPRIGHT", -8, -4)
   local scanStatus = UI.Text(panel, "GameFontNormal")
   scanStatus:SetPoint("LEFT", scanButton, "RIGHT", 10, 0)
-  scanStatus:SetPoint("RIGHT", panel, "RIGHT", -8, 0)
+  scanStatus:SetPoint("RIGHT", profitsButton, "LEFT", -10, 0)
 
   -- options row, below the scan bar
   local function Checkbox(label, setting, tooltip, anchorTo)

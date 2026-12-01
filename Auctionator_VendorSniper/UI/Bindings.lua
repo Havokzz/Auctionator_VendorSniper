@@ -8,6 +8,7 @@ local _, VS = ...
 BINDING_NAME_VENDORSNIPER_BUY = "Buy the current deal"
 BINDING_NAME_VENDORSNIPER_SKIP = "Skip the current deal"
 BINDING_NAME_VENDORSNIPER_SCAN = "Scan, or stop the scan"
+BINDING_NAME_VENDORSNIPER_PROFITS = "Open or close Profits"
 
 local function Press(key)
   local buttons = VS.UI.dealsButtons
@@ -31,4 +32,8 @@ end
 
 function VendorSniper_KeyScan()
   VS.Scan.Toggle()
+end
+
+function VendorSniper_KeyProfits()
+  VS.UI.ToggleProfits()
 end

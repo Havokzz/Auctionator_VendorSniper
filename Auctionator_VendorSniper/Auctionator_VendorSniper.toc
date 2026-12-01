@@ -9,6 +9,9 @@
 ## Dependencies: Auctionator
 ## SavedVariables: VendorSniperDB
 ## Category: Auctions
+## AddonCompartmentFunc: VendorSniper_OnAddonCompartmentClick
+## AddonCompartmentFuncOnEnter: VendorSniper_OnAddonCompartmentEnter
+## AddonCompartmentFuncOnLeave: VendorSniper_OnAddonCompartmentLeave
 
 Core.lua
 Version.lua
@@ -18,6 +21,7 @@ Disenchant.lua
 Scan.lua
 Buy.lua
 AutoSell.lua
+Profits.lua
 MerchantBuy.lua
 Recipes.lua
 Crafting.lua
@@ -28,6 +32,7 @@ UI\Widgets.lua
 UI\DealsTab.lua
 UI\CraftingTab.lua
 UI\ProfessionsWindow.lua
+UI\ProfitsWindow.lua
 UI\Tabs.lua
 UI\Options.lua
 UI\Bindings.lua

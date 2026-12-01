@@ -171,6 +171,7 @@ local function ForgetNoValue(noValue)
     end
     VendorSniperDB.noVendor = VendorSniperDB.noVendor or {}
     VendorSniperDB.noVendor[itemID] = true
+    VS.Fire("VENDOR_REFUSED", itemID, type(link) == "string" and link or nil) -- Profits takes back its value
     VS.Print("vendors won't buy %s, though the game gives it a vendor price. It isn't marked to sell anymore,"
       .. " and Vendor Deals won't list it again.", type(link) == "string" and link or ("item " .. itemID))
   end

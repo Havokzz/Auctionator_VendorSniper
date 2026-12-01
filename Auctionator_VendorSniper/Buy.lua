@@ -446,7 +446,7 @@ local function Record(itemID, link, price, quantity, worth, ordered, via)
     via == "disenchant" and "disenchant" or "vendor", VS.FormatMoney(value), VS.FormatMoney(value - price),
     ordered and ordered ~= quantity and (" - %d were ordered"):format(ordered) or "")
   VS.Fire("SESSION_CHANGED")
-  VS.Fire("PURCHASED", itemID, quantity, via)
+  VS.Fire("PURCHASED", itemID, quantity, via, price, value, link)
 end
 
 -- Records a purchase from the gold that actually left the bags, not from what was ordered: the server may

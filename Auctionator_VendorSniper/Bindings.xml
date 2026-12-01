@@ -8,4 +8,7 @@
   <Binding name="VENDORSNIPER_SCAN" category="Vendor Sniper">
     VendorSniper_KeyScan()
   </Binding>
+  <Binding name="VENDORSNIPER_PROFITS" category="Vendor Sniper">
+    VendorSniper_KeyProfits()
+  </Binding>
 </Bindings>

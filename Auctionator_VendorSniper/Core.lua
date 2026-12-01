@@ -20,6 +20,7 @@ local DEFAULTS = {
   merchantPriceTooltip = true, -- tooltips show what a merchant charges, and whether the auction house is cheaper
   professionProfits = true,  -- profit or loss next to each recipe in the profession window
   recipeTooltips = true,     -- trainer and recipe item tooltips show a recipe's profit before it's learned
+  profitsDays = 30,          -- the days the Profits window shows, picked on the window
 }
 
 VS.session = { spent = 0, vendorValue = 0, purchases = 0 }
@@ -156,6 +157,7 @@ local function PrintHelp()
     :format(maxRisk < 100 and (maxRisk .. "%") or "off"))
   print("  /vsnipe scan                - scan the auction house (it must be open)")
   print("  /vsnipe stop                - stop the scan; the deals found so far stay")
+  print("  /vsnipe profits             - open the Profits window: what your purchases earned, by day")
   print("  /vsnipe session             - what you bought this session")
   print("  /vsnipe clearsell           - forget which bought items are waiting to be sold to a vendor")
   print(("  /vsnipe altde               - Alt+click a bag item to disenchant it, on or off (now %s)")
@@ -212,6 +214,8 @@ SlashCmdList.VENDORSNIPER = function(input)
   elseif command == "clearsell" then
     local count = VS.AutoSell.ClearMarks()
     VS.Print("forgot the vendor marks of %d item%s.", count, count == 1 and "" or "s")
+  elseif command == "profits" then
+    VS.UI.ToggleProfits()
   elseif command == "session" then
     local s = VS.session
     VS.Print("%d purchases, spent %s, worth %s, profit %s", s.purchases, VS.FormatMoney(s.spent),
