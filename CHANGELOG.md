@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.6.0
+
+- **Profits window**: what your Vendor Deals purchases earned, day by day.
+  - Vendor flips count when you buy them. Disenchants count when you disenchant the item: the materials that came out, at their auction price after the 5% cut, against what you paid.
+  - A chart of the profit per day, split into vendor flips and disenchants, with the running total. Show the last 7, 30 or 90 days, and point at a day to see its numbers.
+  - The latest purchases, with what each cost, what it was worth and the profit.
+  - If vendors turn out not to buy an item you flipped, its profit is taken back.
+  - Open it with the Profits button on Vendor Deals, the add-on button by the minimap, `/vsnipe profits` or a new key binding.
+- **One Vendor Sniper tab**: the add-on now takes one place on the auction house's tab bar instead of two. Vendor Deals and Crafting are tabs inside it, and it opens on the one you used last. The Buy and Skip keys switch to Vendor Deals when pressed on Crafting.
+
 ## 1.5.3
 
 - Sell to vendor: some items have a vendor price, but vendors won't buy them (Blinding Powder). Vendor Deals kept buying them, and the tooltip's "will be sold" count kept climbing. Now the first merchant visit clears their marks on all your characters, even with Sell to vendor off, says so in chat, and Vendor Deals stops listing them.
