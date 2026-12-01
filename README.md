@@ -4,9 +4,11 @@ An unofficial companion add-on for [Auctionator](https://www.curseforge.com/wow/
 
 **Highly customisable:** most features can be turned on or off in the options, so you only get the parts you want.
 
+The add-on adds one **Vendor Sniper** tab to the auction house, with **Vendor Deals** and **Crafting** as tabs inside it.
+
 ## Vendor Deals
 
-A new tab in the auction house that lists every auction selling for less than a vendor will pay for it, or less than its disenchant materials are worth, with the risk that a disenchant comes out at a loss.
+Lists every auction selling for less than a vendor will pay for it, or less than its disenchant materials are worth, with the risk that a disenchant comes out at a loss.
 
 ![The Vendor Deals tab after a scan, with the disenchant risk of each deal](https://raw.githubusercontent.com/Havokzz/Auctionator_VendorSniper/main/media/screenshots/vendor-deals.png)
 
@@ -17,11 +19,22 @@ A new tab in the auction house that lists every auction selling for less than a 
 - **Disenchant risk**: most gear disenchants into dust most of the time, and the rarer essences and shards make up its average value. The **Risk** column shows how often disenchanting one item is worth less than you paid. Hover a deal to see every possible result and the risk when you buy several, which evens out the luck. Set a **max risk** on the tab to skip the gambles.
 - **Sell to vendor**: what you buy is sold automatically the next time you talk to a merchant. Only the units you bought are sold, never copies you already had.
 - Set a minimum profit per item (click it on the tab) and an optional spending cap per session.
-- **Key bindings** for Buy, Skip and Scan/Stop, under **Options > Keybindings > Vendor Sniper**.
+- **Key bindings** for Buy, Skip, Scan/Stop and the Profits window, under **Options > Keybindings > Vendor Sniper**.
+
+## Profits
+
+A window that keeps track of what your Vendor Deals purchases earned, day by day.
+
+![The Profits window: profit per day for vendor flips and disenchants, with a running total](https://raw.githubusercontent.com/Havokzz/Auctionator_VendorSniper/main/media/screenshots/profits-window.png)
+
+- **Vendor flips** count as soon as you buy them, since a vendor always pays the same. **Disenchants** count when you disenchant the item: the materials that came out, at their auction price after the 5% cut, against what you paid.
+- A chart of the profit per day, split into vendor flips and disenchants, with a line for the running total. Show the last 7, 30 or 90 days, and point at a day to see its numbers.
+- The latest purchases, with what each cost, what it was worth and the profit.
+- Open it with the **Profits** button on Vendor Deals, from the add-on button by the minimap, with `/vsnipe profits` or with a key binding.
 
 ## Crafting
 
-A second auction house tab listing your recipes by profit: material cost (from the auction house or a vendor, whichever is cheaper) against what the crafted item sells for.
+Lists your recipes by profit: material cost (from the auction house or a vendor, whichever is cheaper) against what the crafted item sells for.
 
 ![The Crafting tab, recipes sorted by profit](https://raw.githubusercontent.com/Havokzz/Auctionator_VendorSniper/main/media/screenshots/crafting-tab.png)
 
