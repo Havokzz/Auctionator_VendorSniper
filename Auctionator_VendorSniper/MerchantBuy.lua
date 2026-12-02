@@ -13,7 +13,12 @@ local MerchantBuy = VS.MerchantBuy
 
 local BUY_INTERVAL = 0.2 -- seconds between purchases
 local MAX_AMOUNT = 9999
-local BAGS = { 0, 1, 2, 3, 4 }
+-- The backpack, the equipped bags and the reagent bag (bag 5, which only takes crafting reagents)
+local REAGENT_BAG = Enum.BagIndex and Enum.BagIndex.ReagentBag
+local BAGS = {}
+for bag = 0, NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4 do
+  BAGS[#BAGS + 1] = bag
+end
 
 local merchantOpen = false
 local buying     -- the purchase under way: { index, link, left, chunk, batch, price, bought }
@@ -50,11 +55,19 @@ end
 local function BagRoom(link, itemStack)
   local itemID = C_Item.GetItemInfoInstant(link)
   local family = C_Item.GetItemFamily and C_Item.GetItemFamily(link) or 0
+  local reagent = select(17, C_Item.GetItemInfo(link)) == true
   local room = 0
   for _, bag in ipairs(BAGS) do
     local free, bagType = C_Container.GetContainerNumFreeSlots(bag)
-    -- general bags (type 0) hold anything; special bags (quivers, soul bags...) only their own kind
-    if free and free > 0 and (bagType == 0 or bit.band(bagType or 0, family or 0) ~= 0) then
+    -- general bags (type 0) hold anything; special bags (quivers, soul bags...) only their own kind, and
+    -- the reagent bag only crafting reagents
+    local fits
+    if bag == REAGENT_BAG then
+      fits = reagent
+    else
+      fits = bagType == 0 or bit.band(bagType or 0, family or 0) ~= 0
+    end
+    if free and free > 0 and fits then
       room = room + free * itemStack
     end
     for slot = 1, C_Container.GetContainerNumSlots(bag) do

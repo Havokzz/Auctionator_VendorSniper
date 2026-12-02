@@ -20,7 +20,12 @@ local SELL_BATCH = 10      -- items sold at once
 local SELL_INTERVAL = 0.2 -- seconds between batches, so the merchant keeps up
 local SPLIT_WAIT = 0.5    -- seconds for a split-off stack to land in its slot before selling it
 local REFUSAL_WAIT = 1.5  -- seconds after the last sale before checking which ones the merchant refused
-local BAGS = { 0, 1, 2, 3, 4 }
+-- The backpack, the equipped bags and the reagent bag (bag 5, which only takes crafting reagents)
+local REAGENT_BAG = Enum.BagIndex and Enum.BagIndex.ReagentBag
+local BAGS = {}
+for bag = 0, NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4 do
+  BAGS[#BAGS + 1] = bag
+end
 
 local merchantOpen = false
 local selling = false
@@ -85,17 +90,28 @@ function AutoSell.VendorsRefuse(itemID)
   return VendorSniperDB.noVendor ~= nil and VendorSniperDB.noVendor[itemID] == true
 end
 
--- A bag slot that's empty and takes any item (not a profession bag): bag, slot; or nil.
-local function FreeSlot()
+local function EmptySlot(bag)
+  for slot = 1, C_Container.GetContainerNumSlots(bag) do
+    if not C_Container.GetContainerItemID(bag, slot) then
+      return bag, slot
+    end
+  end
+end
+
+-- An empty bag slot that takes any item (not a profession bag or the reagent bag): bag, slot; or nil.
+-- With `reagent` (the item is a crafting reagent), the reagent bag is used when the other bags are full.
+local function FreeSlot(reagent)
   for _, bag in ipairs(BAGS) do
     local free, bagType = C_Container.GetContainerNumFreeSlots(bag)
-    if free and free > 0 and bagType == 0 then
-      for slot = 1, C_Container.GetContainerNumSlots(bag) do
-        if not C_Container.GetContainerItemID(bag, slot) then
-          return bag, slot
-        end
+    if bag ~= REAGENT_BAG and free and free > 0 and bagType == 0 then
+      local freeBag, freeSlot = EmptySlot(bag)
+      if freeBag then
+        return freeBag, freeSlot
       end
     end
+  end
+  if reagent and REAGENT_BAG and (C_Container.GetContainerNumFreeSlots(REAGENT_BAG) or 0) > 0 then
+    return EmptySlot(REAGENT_BAG)
   end
 end
 
@@ -144,7 +160,7 @@ local function SplitOff(merged, visit)
   if CursorHasItem() or not C_Container.SplitContainerItem or not C_Container.PickupContainerItem then
     return false
   end
-  local freeBag, freeSlot = FreeSlot()
+  local freeBag, freeSlot = FreeSlot(merged.bag == REAGENT_BAG) -- only reagents sit in the reagent bag
   if not freeBag then
     visit.noRoom[merged.itemID] = merged.link or true
     return false
