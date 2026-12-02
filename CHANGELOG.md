@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.7.0
+
+- **Coin on items to sell to a vendor**: bag items get a small gold coin in the corner when they're better sold to a vendor than listed on the auction house, so you can see at a glance what to vendor and what to list.
+  - An item only counts as worth listing when the auction house, after its 5% cut, pays at least 15% more than a vendor, since a listing that doesn't sell loses its deposit. Change the 15% under Merchants in the options.
+  - Junk (grey items) always gets the coin.
+  - Uses Auctionator's latest prices, so scan first. Soulbound items and items vendors won't buy get no coin. Works with the game's own bags.
+- Sell to vendor: items bought from Vendor Deals that sat in the reagent bag were never sold. They're sold now.
+- Buy any amount from merchants: stacks you already have in the reagent bag now count towards your bag space, so you can buy as much as actually fits.
+
 ## 1.6.0
 
 - **Profits window**: what your Vendor Deals purchases earned, day by day.
