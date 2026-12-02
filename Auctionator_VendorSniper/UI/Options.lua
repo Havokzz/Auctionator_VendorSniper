@@ -188,6 +188,12 @@ Checkbox("sellJunk", "Sell junk automatically",
   "Grey (poor quality) items in your bags are sold whenever you open a merchant.")
 Checkbox("merchantBulkBuy", "Right-click to buy any amount",
   "Right-clicking a stackable item at a merchant asks how many to buy, beyond one stack.")
+Checkbox("vendorBagIcons", "Coin on items to sell to a vendor",
+  "Bag items get a gold coin in the corner when they're better sold to a vendor than listed on the auction"
+  .. " house, and on junk (grey items). Uses Auctionator's latest prices; soulbound items get none.")
+PercentField("vendorBagMargin", "Worth listing above vendor by",
+  "The coin shows unless the auction house, after its 5% cut, pays at least this much more than a vendor."
+  .. " A listing that doesn't sell loses its deposit, so a small gain isn't worth it. 0% = whichever pays more.")
 
 Header("Tooltips")
 Checkbox("disenchantTooltip", "Disenchant value",
