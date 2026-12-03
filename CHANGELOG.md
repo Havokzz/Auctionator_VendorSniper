@@ -2,11 +2,9 @@
 
 ## 1.7.1
 
-- **Bag icons now count disenchanting**: gear whose disenchant materials are worth more than the item itself gets the Disenchant icon from loot rolls. The vendor coin only shows when a vendor beats both the auction house and the disenchant value by the margin.
-  - Soulbound gear is only compared on a character who can disenchant. Other gear counts its disenchant value on every character, as you can send it to your enchanter.
-  - The option is now called **Vendor and disenchant icons in bags**.
-- Bag icons: gear with a suffix ("of the Eagle") was compared without its auction price, so it could get an icon while the auction house paid far more. It now uses the same price Auctionator's tooltip shows, and an item with no auction price yet gets no icon.
-- Crafting: profits after a scan used some of the previous scan's prices, because Auctionator was still saving the new ones. Clicking a recipe then changed its profit. The Crafting tab, the profession window and the bag icons now update once Auctionator has saved the new prices, and after every search.
+- Bag icons now count disenchant value. Gear worth more disenchanted gets a Disenchant icon. On soulbound gear, this only shows on characters who can disenchant.
+- Fixed: gear with a suffix ("of the Eagle") ignored its auction price in the bag icons.
+- Fixed: Crafting profits after a scan sometimes used old prices.
 
 ## 1.7.0
 
