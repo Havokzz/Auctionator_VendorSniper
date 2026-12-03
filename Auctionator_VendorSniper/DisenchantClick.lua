@@ -41,6 +41,8 @@ local function KnowsDisenchant()
   return IsSpellKnown ~= nil and IsSpellKnown(DISENCHANT)
 end
 
+DisenchantClick.KnowsDisenchant = KnowsDisenchant
+
 -- True when Disenchant can't start right now, so a click must do nothing.
 local function Busy()
   if UnitCastingInfo("player") or UnitChannelInfo("player") or SpellIsTargeting() then

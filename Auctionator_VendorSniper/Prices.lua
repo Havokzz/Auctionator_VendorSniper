@@ -23,6 +23,15 @@ function Prices.Auction(itemID)
   return CallAPI("GetAuctionPriceByItemID", itemID)
 end
 
+-- Auctionator's latest auction house price for the item in a link, or nil. Gear needs this: Auctionator
+-- prices it by item level and suffix ("of the Eagle"), which its item ID lookup doesn't find.
+function Prices.AuctionByLink(link)
+  if type(link) ~= "string" then
+    return Prices.Auction(link)
+  end
+  return CallAPI("GetAuctionPriceByItemLink", link) or Prices.Auction(C_Item.GetItemInfoInstant(link))
+end
+
 -- Days since Auctionator last saw the item on the auction house (0 = today), or nil.
 function Prices.AgeDays(itemID)
   return CallAPI("GetAuctionAgeByItemID", itemID)

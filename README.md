@@ -51,7 +51,10 @@ Lists your recipes by profit: material cost (from the auction house or a vendor,
 ## Merchants
 
 - **Sell junk automatically**: grey items are sold as soon as you open a merchant (off by default).
-- **Coin on items to sell to a vendor**: bag items get a small gold coin in the corner when they're better sold to a vendor, and on junk (grey items), so you can see at a glance what to vendor and what to list. An item only counts as worth listing when the auction house, after its 5% cut, pays at least 15% more than a vendor, since a listing that doesn't sell loses its deposit. The 15% can be changed in the options.
+- **Vendor and disenchant icons in bags**: see at a glance what to vendor, what to disenchant and what to list.
+  - A small gold coin when an item is better sold to a vendor, and on junk (grey items). An item only counts as worth listing when the auction house, after its 5% cut, pays at least 15% more than a vendor, for the item or its disenchant materials, since a listing that doesn't sell loses its deposit. The 15% can be changed in the options.
+  - The disenchant icon (the one from loot rolls) when the item's disenchant materials are worth more than the item itself.
+  - Soulbound gear is only compared on a character who can disenchant it.
 - **Buy any amount**: right-click a stackable item at a merchant to buy several stacks at once. The amount is capped by your money and bag space.
 
 ![Buying any amount of thread from a merchant](https://raw.githubusercontent.com/Havokzz/Auctionator_VendorSniper/main/media/screenshots/merchant-bulk-buy.png)
