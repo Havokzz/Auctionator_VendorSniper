@@ -206,7 +206,8 @@ function UI.CreateCraftingTab(parent)
 
   -- top bar (starts right of the character portrait)
   -- Update prices: the same summary scan as Vendor Deals. It sends Auctionator a fresh price for every
-  -- item on sale, crafted items and reagents alike; the list recalculates when it finishes (SCAN_DONE).
+  -- item on sale, crafted items and reagents alike; the list recalculates once Auctionator has saved them
+  -- (PRICES_UPDATED).
   local updateButton = UI.Button(panel, "Update prices", 130, 24)
   updateButton:SetPoint("TOPRIGHT", -8, -4)
   updateButton:SetScript("OnClick", function()
@@ -314,6 +315,7 @@ function UI.CreateCraftingTab(parent)
   end)
   VS.On("CRAFTING_CHANGED", RefreshSoon)
   VS.On("SCAN_DONE", RefreshSoon)
+  VS.On("PRICES_UPDATED", RefreshSoon) -- Auctionator saved new prices, which ends after SCAN_DONE
   VS.On("SCAN_CHANGED", function()
     if panel:IsShown() then
       RefreshUpdateButton()

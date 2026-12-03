@@ -18,6 +18,18 @@ local function CallAPI(name, itemID)
   end
 end
 
+-- PRICES_UPDATED fires when Auctionator has saved new prices: after a scan, and after every search. Auctionator
+-- saves a scan's prices a little at a time, up to a few seconds after the last page arrives, so anything
+-- that shows prices recalculates on this rather than on SCAN_DONE alone.
+VS.On("LOADED", function()
+  local api = Auctionator and Auctionator.API and Auctionator.API.v1
+  if api and api.RegisterForDBUpdate then
+    pcall(api.RegisterForDBUpdate, VS.callerID, function()
+      VS.Fire("PRICES_UPDATED")
+    end)
+  end
+end)
+
 -- Auctionator's latest auction house price per unit, or nil.
 function Prices.Auction(itemID)
   return CallAPI("GetAuctionPriceByItemID", itemID)

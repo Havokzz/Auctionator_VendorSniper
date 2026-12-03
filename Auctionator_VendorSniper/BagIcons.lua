@@ -127,6 +127,7 @@ EachBagFrame(function(frame)
 end)
 
 VS.On("SCAN_DONE", BagIcons.Refresh)
+VS.On("PRICES_UPDATED", BagIcons.Refresh)
 VS.On("VENDOR_REFUSED", BagIcons.Refresh)
 VS.On("SETTINGS_CHANGED", function(key)
   if key == "vendorBagIcons" or key == "vendorBagMargin" then

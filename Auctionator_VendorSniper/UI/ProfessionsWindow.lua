@@ -167,8 +167,16 @@ events:SetScript("OnEvent", function()
 end)
 
 -- prices or item data changed: recalculate the visible rows
+local refreshPending = false
 local function RefreshSoon()
-  C_Timer.After(0.2, RefreshAll)
+  if refreshPending then
+    return
+  end
+  refreshPending = true
+  C_Timer.After(0.2, function()
+    refreshPending = false
+    RefreshAll()
+  end)
 end
 VS.On("RECIPES_CHANGED", function()
   VS.Crafting.LoadItems()
@@ -176,6 +184,7 @@ VS.On("RECIPES_CHANGED", function()
 end)
 VS.On("CRAFTING_CHANGED", RefreshSoon)
 VS.On("SCAN_DONE", RefreshSoon)
+VS.On("PRICES_UPDATED", RefreshSoon) -- Auctionator saved new prices (see Prices.lua)
 -- Turning it off clears our numbers at once; the full "Enchant ..." names come back as Blizzard redraws the rows.
 VS.On("SETTINGS_CHANGED", function(key)
   if key == "professionProfits" then
