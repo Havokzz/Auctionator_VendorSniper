@@ -9,7 +9,8 @@ local _, VS = ...
 -- is split off into a free bag slot first and that new stack is sold; without a free slot they stay marked.
 -- Items vendors won't buy (the bag says hasNoValue, or the merchant refused the sale) lose their marks on
 -- every character, and Vendor Deals stops listing them (VendorSniperDB.noVendor[itemID] = true). Marks are
--- checked for this at every merchant, even with Sell to vendor off.
+-- checked for this at every merchant, even with Sell to vendor off. Most such items are known before
+-- they're bought: their tooltip has no sell price (AutoSell.VendorsRefuse), so Vendor Deals never lists them.
 --
 -- With "Sell junk" on, grey (poor quality) items in the bags are sold at every merchant too.
 
@@ -85,9 +86,57 @@ local function SellsJunk()
   return VS.GetSetting("sellJunk") == true
 end
 
--- True for items the game showed vendors won't buy, though their vendor price says otherwise.
+-- Items vendors won't buy on WoW Forever although the game gives them a vendor price, confirmed in game.
+-- The tooltip check below finds them too; this list is in case it can't (no tooltip data).
+local REFUSED = {
+  [5530] = true, -- Blinding Powder: 1s 25c vendor price, but the bag says it has no value and merchants refuse it
+}
+
+-- The game leaves the "Sell Price" line off the tooltip of items vendors won't buy, even when GetItemInfo
+-- gives them a vendor price (confirmed in game: Blinding Powder has none, Linen Cloth shows 13c). So the
+-- tooltip tells them apart before anything is bought. Asked once per item; only once the item's data has
+-- loaded (a vendor price from GetItemInfo), so a half-loaded tooltip isn't taken for a missing price.
+local SELL_PRICE_LINE = Enum.TooltipDataLineType and Enum.TooltipDataLineType.SellPrice
+local tooltipRefuses = {} -- itemID -> true (no sell price on its tooltip) or false
+
+local function TooltipRefuses(itemID)
+  local known = tooltipRefuses[itemID]
+  if known ~= nil then
+    return known
+  end
+  if not (SELL_PRICE_LINE and C_TooltipInfo and C_TooltipInfo.GetItemByID) then
+    return false
+  end
+  local sellPrice = select(11, C_Item.GetItemInfo(itemID))
+  if not sellPrice or sellPrice <= 0 then
+    return false -- not loaded yet (asked again later), or no vendor price to doubt
+  end
+  local ok, data = pcall(C_TooltipInfo.GetItemByID, itemID)
+  if not ok or type(data) ~= "table" or type(data.lines) ~= "table" or #data.lines == 0 then
+    return false
+  end
+  local refuses = true
+  for _, line in ipairs(data.lines) do
+    if line.type == SELL_PRICE_LINE then
+      refuses = false
+      break
+    end
+  end
+  tooltipRefuses[itemID] = refuses
+  if refuses then
+    VS.Debug("item %d has a vendor price but no sell price on its tooltip: vendors won't buy it", itemID)
+  end
+  return refuses
+end
+
+-- True for items vendors won't buy, though their vendor price says otherwise: what the game showed at a
+-- merchant (VendorSniperDB.noVendor), the built-in list, or a tooltip without a sell price.
 function AutoSell.VendorsRefuse(itemID)
-  return VendorSniperDB.noVendor ~= nil and VendorSniperDB.noVendor[itemID] == true
+  if not itemID then
+    return false
+  end
+  return (VendorSniperDB.noVendor ~= nil and VendorSniperDB.noVendor[itemID] == true) or REFUSED[itemID] == true
+    or TooltipRefuses(itemID)
 end
 
 local function EmptySlot(bag)

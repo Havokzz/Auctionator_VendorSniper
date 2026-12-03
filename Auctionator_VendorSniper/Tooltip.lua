@@ -174,12 +174,13 @@ local function AddRecipeItemLines(tooltip, link)
     return
   end
   local name = (C_Item.GetItemNameByID and C_Item.GetItemNameByID(itemID)) or C_Item.GetItemInfo(link)
-  local taught = name and name:match("^.-:%s*(.+)$")
-  local recipeID, recipe, _, learned, key = VS.Recipes.FindByName(taught or name or "", true)
+  if not name then
+    return -- the item's data hasn't loaded yet
+  end
+  local taught = name:match("^.-:%s*(.+)$")
+  local recipeID, recipe, _, learned, key = VS.Recipes.FindByName(taught or name, true)
   if not recipe then
-    TraceOnce("recipe item %s: no saved recipe named \"%s\" on any character", tostring(name),
-      tostring(taught or name))
-    return
+    return -- none of your characters has opened this profession's window, or none can learn it
   end
   local owner = key ~= VS.Recipes.CharacterKey() and key:match("^[^-]+") or nil
   AddRecipeLines(tooltip, recipeID, recipe, owner)
@@ -295,9 +296,6 @@ local function OnItemTooltip(tooltip, data)
     link = recipeLink -- every line is about the recipe item: its price, how many you have
   elseif data and data.id and link and C_Item.GetItemInfoInstant(link) ~= data.id then
     TraceOnce("item tooltip: the game shows %s, the tooltip's data is item %s", link, tostring(data.id))
-  end
-  if not link then
-    TraceOnce("item tooltip %s: no item link", tooltip:GetName() or "?")
   end
   if link then
     local ok, err = true, nil

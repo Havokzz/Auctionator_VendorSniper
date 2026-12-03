@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.7.2
+
+- Fixed: Vendor Deals listed items vendors won't buy, like Blinding Powder. They're now left out from the start, before you've bought any.
+
 ## 1.7.1
 
 - Bag icons now count disenchant value. Gear worth more disenchanted gets a Disenchant icon. On soulbound gear, this only shows on characters who can disenchant.
