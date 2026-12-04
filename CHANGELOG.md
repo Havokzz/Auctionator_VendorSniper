@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.7.3
+
+- Fixed: gear with a suffix ("of the Beast") could get the vendor coin when another suffix of it sold for less.
+
 ## 1.7.2
 
 - Fixed: Vendor Deals listed items vendors won't buy, like Blinding Powder. They're now left out from the start, before you've bought any.
