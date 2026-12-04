@@ -36,12 +36,30 @@ function Prices.Auction(itemID)
 end
 
 -- Auctionator's latest auction house price for the item in a link, or nil. Gear needs this: Auctionator
--- prices it by item level and suffix ("of the Eagle"), which its item ID lookup doesn't find.
+-- prices it by suffix ("of the Beast") as well as by item, and the item's price is the cheapest of all its
+-- suffixes (in game: Tracker's Tunic of the Beast 2g 10s, any Tracker's Tunic 1g 10s).
+-- Auctionator tells the suffix from the item's full name, which only exists once the game has loaded the
+-- item; asked before that, it answers with the cheapest-of-all price. So an item that isn't loaded yet has
+-- no price here (it's asked to load, and GET_ITEM_INFO_RECEIVED follows), and a suffixed item never falls
+-- back to the item ID's price.
 function Prices.AuctionByLink(link)
   if type(link) ~= "string" then
     return Prices.Auction(link)
   end
-  return CallAPI("GetAuctionPriceByItemLink", link) or Prices.Auction(C_Item.GetItemInfoInstant(link))
+  local itemID = C_Item.GetItemInfoInstant(link)
+  local name = C_Item.GetItemInfo(link)
+  if not name then
+    if itemID and C_Item.RequestLoadItemDataByID then
+      C_Item.RequestLoadItemDataByID(itemID)
+    end
+    return nil
+  end
+  local price = CallAPI("GetAuctionPriceByItemLink", link)
+  local suffixed = itemID and C_Item.GetItemNameByID and name ~= C_Item.GetItemNameByID(itemID)
+  if price or suffixed then
+    return price
+  end
+  return Prices.Auction(itemID)
 end
 
 -- Days since Auctionator last saw the item on the auction house (0 = today), or nil.

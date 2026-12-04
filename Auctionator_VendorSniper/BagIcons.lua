@@ -33,6 +33,10 @@ local function Verdict(bag, slot)
     return nil
   end
   local link = info.hyperlink or info.itemID
+  if not C_Item.GetItemInfo(link) then
+    BagIcons.waiting = true -- not loaded yet: no icon until it is (see GET_ITEM_INFO_RECEIVED below)
+    return nil
+  end
   local sellPrice = 0
   if not info.hasNoValue and not VS.AutoSell.VendorsRefuse(info.itemID) then
     sellPrice = select(11, C_Item.GetItemInfo(link)) or 0
@@ -124,6 +128,26 @@ EachBagFrame(function(frame)
   if type(frame.UpdateItems) == "function" then
     hooksecurefunc(frame, "UpdateItems", UpdateFrame)
   end
+end)
+
+-- A bag item whose data hadn't loaded has no icon yet (its price can't be told apart from its other
+-- suffixes' until then, see Prices.AuctionByLink): redraw once items arrive. GET_ITEM_INFO_RECEIVED comes
+-- for every item the game loads, thousands during a scan, so only while something is waiting, at most
+-- twice a second.
+local REDRAW_DELAY = 0.5
+local redrawPending = false
+local loads = CreateFrame("Frame")
+loads:RegisterEvent("GET_ITEM_INFO_RECEIVED")
+loads:SetScript("OnEvent", function()
+  if not BagIcons.waiting or redrawPending then
+    return
+  end
+  redrawPending = true
+  C_Timer.After(REDRAW_DELAY, function()
+    redrawPending = false
+    BagIcons.waiting = false
+    BagIcons.Refresh()
+  end)
 end)
 
 VS.On("SCAN_DONE", BagIcons.Refresh)
