@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.0.0
+
+- Renamed to Auctionator: Profiteer. The auction house tab and the key binding section are now called Profiteer too. Your settings, history and key bindings carry over.
+- New: Mat Sniper tab. Keep a shopping list of crafting materials with your max price and how many you want, and tick the ones to snipe. It keeps checking the auction house, and one press buys whatever is at or below your price.
+- New: your sell rate. Tooltips and a new Sold column on the Crafting tab show how much of what you put up for auction sold, counted from auction house mail.
+- Fixed: epics above item level 60 were counted as giving 1-2 Nexus Crystals. On Forever they give 1.
+- Crafting: shorter Profession and Age columns, so item names have more room.
+- The Profits window and the merchant Buy any amount box have new flat dark buttons.
+
 ## 1.7.3
 
 - Fixed: gear with a suffix ("of the Beast") could get the vendor coin when another suffix of it sold for less.
