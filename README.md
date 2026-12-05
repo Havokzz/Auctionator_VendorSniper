@@ -1,6 +1,8 @@
 # Auctionator: Profiteer (Vendor Sniper & Crafting)
 
-An unofficial companion add-on for [Auctionator](https://www.curseforge.com/wow/addons/auctionator) on **WoW Forever**. It finds auctions you can resell to a vendor for a profit, shows which of your crafts make money, and handles the merchant chores around them. **Auctionator is required.**
+*Formerly Auctionator: Vendor Sniper & Crafting.*
+
+An unofficial companion add-on for [Auctionator](https://www.curseforge.com/wow/addons/auctionator) on **WoW Forever**. It finds auctions you can resell to a vendor for a profit, snipes crafting materials listed below your price, shows which of your crafts make money and how well your auctions sell, and handles the merchant chores around them. **Auctionator is required.**
 
 **Highly customisable:** most features can be turned on or off in the options, so you only get the parts you want.
 
