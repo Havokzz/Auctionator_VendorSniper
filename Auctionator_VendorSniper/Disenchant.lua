@@ -55,13 +55,15 @@ local RARE = {
 }
 local RARE_MIN_LEVEL = 11
 
--- Epic (purple) gear
+-- Epic (purple) gear. Above item level 60 Classic Era gives 1-2 Nexus Crystals, but on Forever item level 61
+-- epics gave exactly 1 every time (Wowhead's Forever data, Dec 2026: Ironfeather Leggings 5 of 5, Mark of
+-- the Dragon Lord 5 of 5; two Warbear Helms in game). Higher epics have no Forever data yet, so they count
+-- 1 too until one is seen giving 2: a buying tool should rather undervalue than overvalue.
 local EPIC = {
   { 45, { { SMALL_RADIANT, 2, 4, 1 } } },
   { 50, { { LARGE_RADIANT, 2, 4, 1 } } },
   { 55, { { SMALL_BRILLIANT, 2, 4, 1 } } },
-  { 60, { { NEXUS_CRYSTAL, 1, 1, 1 } } },
-  { 99, { { NEXUS_CRYSTAL, 1, 2, 1 } } },
+  { 99, { { NEXUS_CRYSTAL, 1, 1, 1 } } },
 }
 local EPIC_MIN_LEVEL = 40
 
