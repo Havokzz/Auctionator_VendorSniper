@@ -104,7 +104,6 @@ local QUOTE_HOLD = 30      -- seconds a quote waits for its confirming press bef
 local PURCHASE_TIMEOUT = 8
 local REQUOTES = 3         -- searches again in a row when quotes come back above what the search saw
 local THROTTLE_RETRY = 0.2
-local ONE_LISTING_TIME = 20 -- seconds an item stays on one listing per purchase after a failed batch
 local DEFAULT_SHARE = 0.8  -- a new item's price limit: this share of Auctionator's price, when it has one
 local NAME_RESULTS = 12
 
@@ -136,11 +135,6 @@ local autoQuoting = false -- the current quote was asked for without a press
 local moneyBefore
 local results = {}    -- itemID -> what the last search found: { units, cost, cheapest, at } or { none = true }
 local bought = 0      -- units bought this session
--- itemID -> GetTime() until which only its cheapest listing is bought per purchase. A batch spans several
--- listings, and if another buyer takes any one of them before it goes through, the server fails the whole
--- purchase; one listing at a time can only lose that one. Set when a batch of several listings fails (or
--- its quote comes back higher), and kept while failures keep coming.
-local oneListingUntil = {}
 local nameSearch      -- callback waiting for a browse search's results
 
 -- The list ---------------------------------------------------------------------------------------
@@ -349,8 +343,8 @@ end
 local function ReadCommodity(entry)
   local itemID = entry.itemID
   local budget = Budget()
-  local quantity, cost, cheapest, listings, rows, skipped = 0, 0, nil, 0, {}, 0
-  local oneListing = (oneListingUntil[itemID] or 0) > GetTime()
+  local quantity, cost, cheapest, listings, rows, skipped, tiers = 0, 0, nil, 0, {}, 0, {}
+  local nextPrice -- the first price above the limit: what the server sells next once the cheap units are gone
   local now, known = GetTime(), phantoms[itemID]
   for index = 1, C_AuctionHouse.GetNumCommoditySearchResults(itemID) do
     local row = C_AuctionHouse.GetCommoditySearchResultInfo(itemID, index)
@@ -365,6 +359,9 @@ local function ReadCommodity(entry)
       -- sorted by unit price, and the server sells the cheapest units first: stop at the first row that's
       -- too dear, or our own
       if row.unitPrice > entry.maxPrice or row.containsOwnerItem then
+        if row.unitPrice > entry.maxPrice then
+          nextPrice = row.unitPrice
+        end
         break
       end
       local units = row.quantity
@@ -378,9 +375,7 @@ local function ReadCommodity(entry)
       quantity, cost = quantity + units, cost + units * row.unitPrice
       listings = listings + 1
       rows[#rows + 1] = key
-      if oneListing then
-        break -- after a failed batch: just the cheapest listing, then the next one
-      end
+      tiers[#tiers + 1] = { price = row.unitPrice, units = units }
     end
   end
   if skipped > 0 then
@@ -389,7 +384,7 @@ local function ReadCommodity(entry)
   results[itemID] = { units = quantity, cost = cost, cheapest = cheapest, at = time() }
   if quantity > 0 then
     return { entry = entry, kind = "commodity", quantity = quantity, cost = cost, listings = listings,
-      oneListing = oneListing, rows = rows }
+      rows = rows, tiers = tiers, nextPrice = nextPrice }
   end
 end
 
@@ -412,11 +407,39 @@ local function Phantoms(failed)
   Log("phantoms: %s of item %d skipped for %ds", table.concat(failed.rows, ", "), itemID, PHANTOM_TIME)
 end
 
--- A batch of several listings failed (or its quote came back higher): buy one listing at a time for a while.
-local function OneListingFor(failed)
-  if failed and failed.kind == "commodity" and (failed.listings > 1 or failed.oneListing) then
-    oneListingUntil[failed.entry.itemID] = GetTime() + ONE_LISTING_TIME
+-- After a failed purchase, or a quote above what the search saw: ask for half as many of the same cheapest units
+-- (52 -> 26 -> 13 ...) on the next press, without searching again. Usually another buyer took some of them,
+-- not all, so a smaller amount still gets most of what's left. (The auction house groups all units at one
+-- price into one row, so "fewer listings" isn't possible; fewer units is.) The cost is worked out from the
+-- price tiers the search saw, so the quote check stays the same. False once it's down to 1 unit.
+--
+-- With a quote that came back too high, the amount still there is worked out instead of halved: if k of the N
+-- units asked for are still at the cheap price p and the rest come at the next price up q, the quote is
+-- k*p + (N-k)*q, so k = (N*q - quote) / (q - p). (The rest can cost more than q, which only makes k smaller,
+-- so it's never too many.) Returns "none" when that leaves nothing at the cheap price.
+local function Shrink(failed, quote)
+  if not (failed and failed.kind == "commodity" and failed.quantity > 1 and failed.tiers) then
+    return false
   end
+  local want = math.floor(failed.quantity / 2)
+  local each, q = failed.cost / failed.quantity, failed.nextPrice
+  if quote and q and q > each then
+    local left = math.floor((failed.quantity * q - quote) / (q - each))
+    if left < 1 then
+      return "none"
+    end
+    want = math.min(left, failed.quantity - 1)
+  end
+  local quantity, cost = 0, 0
+  for _, tier in ipairs(failed.tiers) do
+    local units = math.min(tier.units, want - quantity)
+    if units <= 0 then
+      break
+    end
+    quantity, cost = quantity + units, cost + units * tier.price
+  end
+  failed.quantity, failed.cost, failed.shrunk = quantity, cost, true
+  return true
 end
 
 -- Auctions of a non-commodity item under the entry's price per unit, cheapest first.
@@ -475,9 +498,8 @@ end
 -- Buying -----------------------------------------------------------------------------------------
 
 local function Bought(quantity, paid)
-  Log("BOUGHT %d of item %d for %s (To buy left before: %s, %s listing%s%s)", quantity, offer.entry.itemID,
-    tostring(paid), tostring(offer.entry.toBuy), tostring(offer.listings or 1), offer.listings == 1 and "" or "s",
-    offer.oneListing and ", one-listing mode" or "")
+  Log("BOUGHT %d of item %d for %s (To buy left before: %s%s)", quantity, offer.entry.itemID, tostring(paid),
+    tostring(offer.entry.toBuy), offer.shrunk and ", after halving" or "")
   local entry = offer.entry
   VS.session.spent = VS.session.spent + paid
   VS.Fire("SESSION_CHANGED")
@@ -752,6 +774,22 @@ local function OnEvent(_, event, ...)
 
   if event == "COMMODITY_SEARCH_RESULTS_UPDATED" then
     local itemID = ...
+    -- Fresh results for the item on offer (a quote makes the game refresh its search) while waiting for the
+    -- press: rebuild the offer from them, back at full size after halving.
+    if state == Shop.READY and not checking and offer and offer.kind == "commodity" and itemID == offer.entry.itemID
+      and C_AuctionHouse.GetNumCommoditySearchResults(itemID) > 0 then
+      local fresh = ReadCommodity(offer.entry)
+      if fresh then
+        Log("fresh results for item %d: %d under the price for %s (was %d)", itemID, fresh.quantity,
+          tostring(fresh.cost), offer.quantity)
+        offer = fresh
+        SetState(Shop.READY)
+      else
+        Log("fresh results for item %d: nothing under the price any more", itemID)
+        Watch(0)
+      end
+      return
+    end
     if not checking or itemID ~= checking.itemID then
       return
     end
@@ -788,15 +826,27 @@ local function OnEvent(_, event, ...)
         Recheck(offer.entry)
       end)
     else
-      -- some of the cheap units were bought meanwhile: search again and quote what's left under the price
+      -- some of the cheap units were bought meanwhile: ask for half as many, or (down to 1) search again
       CancelQuote()
+      local asked, seen = offer.quantity, offer.cost
+      local shrunk = Shrink(offer, total)
+      if shrunk == "none" then
+        Log("quote %s above the %s seen for %d: none left at the price; checking again", tostring(total),
+          tostring(seen), asked)
+        Phantoms(offer)
+        Recheck(offer.entry)
+        return
+      elseif shrunk then
+        Log("quote %s above the %s seen for %d; asking for %d next", tostring(total), tostring(seen), asked,
+          offer.quantity)
+        SetState(Shop.READY)
+        return
+      end
       requotes = requotes + 1
       if requotes > REQUOTES then
         Gone("its price keeps rising above your limit; skipped for now.")
       else
-        Log("quote %s above the %s seen (try %d, %d listings); checking again", tostring(total),
-          tostring(offer.cost), requotes, offer.listings or 0)
-        OneListingFor(offer)
+        Log("quote %s above the %s seen (try %d); checking again", tostring(total), tostring(offer.cost), requotes)
         Phantoms(offer)
         local entry, tries = offer.entry, requotes
         Recheck(entry)
@@ -818,9 +868,13 @@ local function OnEvent(_, event, ...)
 
   elseif event == "COMMODITY_PURCHASE_FAILED" then
     if state == Shop.PURCHASING and offer and offer.kind == "commodity" then
-      Log("purchase FAILED (%d listing%s%s); checking again", offer.listings, offer.listings == 1 and "" or "s",
-        offer.oneListing and ", one-listing mode" or "")
-      OneListingFor(offer)
+      local asked = offer.quantity
+      if Shrink(offer) then
+        Log("purchase FAILED for %d; asking for %d next", asked, offer.quantity)
+        SetState(Shop.READY) -- someone took some of them: try for fewer straight away
+        return
+      end
+      Log("purchase FAILED for 1; checking again")
       Phantoms(offer)
       Recheck(offer.entry) -- someone may have bought them first: buy what's left
     end

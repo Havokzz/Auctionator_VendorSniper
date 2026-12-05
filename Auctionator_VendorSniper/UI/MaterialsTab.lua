@@ -448,10 +448,9 @@ function UI.CreateMaterialsTab(parent)
     if state == Shop.IDLE then
       text, enabled = ("Start sniping (%d item%s)"):format(wanted, wanted == 1 and "" or "s"), wanted > 0
     elseif state == Shop.WATCHING then
-      -- names the item being searched, so it's plain the auction house is being checked over and over
-      local current = Shop.GetChecking()
-      text = current and ("Sniping: checking %s..."):format(ItemName(current))
-        or ("Sniping %d item%s..."):format(wanted, wanted == 1 and "" or "s")
+      -- steady text: naming each item as it was searched changed it every second, which was distracting.
+      -- The round count in the status line shows it's still working.
+      text = ("Sniping %d item%s..."):format(wanted, wanted == 1 and "" or "s")
     elseif state == Shop.READY then
       text = ("Buy %d %s for %s"):format(units, ItemName(itemID), VS.FormatMoney(price))
       enabled = true
