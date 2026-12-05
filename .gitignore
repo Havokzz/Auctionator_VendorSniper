@@ -9,3 +9,6 @@
 # Unedited screenshots (may show character names); only the edited copies in media/screenshots are shared
 /media/screenshots/raw/
 /RELEASE_NOTES.md
+
+# Disenchant data check: the weekly task's instructions and reports (may hold player submissions)
+/disenchant-reports/
