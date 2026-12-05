@@ -1,10 +1,10 @@
-# Auctionator: Vendor Sniper & Crafting
+# Auctionator: Profiteer (Vendor Sniper & Crafting)
 
 An unofficial companion add-on for [Auctionator](https://www.curseforge.com/wow/addons/auctionator) on **WoW Forever**. It finds auctions you can resell to a vendor for a profit, shows which of your crafts make money, and handles the merchant chores around them. **Auctionator is required.**
 
 **Highly customisable:** most features can be turned on or off in the options, so you only get the parts you want.
 
-The add-on adds one **Vendor Sniper** tab to the auction house, with **Vendor Deals** and **Crafting** as tabs inside it.
+The add-on adds one **Profiteer** tab to the auction house, with **Vendor Deals**, **Crafting** and **Mat Sniper** as tabs inside it.
 
 ## Vendor Deals
 
@@ -19,7 +19,7 @@ Lists every auction selling for less than a vendor will pay for it, or less than
 - **Disenchant risk**: most gear disenchants into dust most of the time, and the rarer essences and shards make up its average value. The **Risk** column shows how often disenchanting one item is worth less than you paid. Hover a deal to see every possible result and the risk when you buy several, which evens out the luck. Set a **max risk** on the tab to skip the gambles.
 - **Sell to vendor**: what you buy is sold automatically the next time you talk to a merchant. Only the units you bought are sold, never copies you already had.
 - Set a minimum profit per item (click it on the tab) and an optional spending cap per session.
-- **Key bindings** for Buy, Skip, Scan/Stop and the Profits window, under **Options > Keybindings > Vendor Sniper**.
+- **Key bindings** for Buy, Skip, Scan/Stop and the Profits window, under **Options > Keybindings > Profiteer**.
 
 ## Profits
 
@@ -41,12 +41,21 @@ Lists your recipes by profit: material cost (from the auction house or a vendor,
 - **Update prices** searches every product and material again.
 - Clicking a recipe searches the crafted item and its materials in Auctionator's Shopping tab.
 - Point at a recipe's **Sells for** or **Profit** to see how the profit adds up, including the auction house's 5% cut.
+- **Sold** shows how much of that item you've sold when you put it up for auction (see Your sell rate under Tooltips).
 - Recipes are learned when you open a profession window.
 - In the profession window itself, every recipe shows its profit (green) or loss (red). Enchants show what their materials cost.
 
 ![Profit and loss next to each recipe in the profession window](https://raw.githubusercontent.com/Havokzz/Auctionator_VendorSniper/main/media/screenshots/profession-window.png)
 
 ![Enchants show what their materials cost](https://raw.githubusercontent.com/Havokzz/Auctionator_VendorSniper/main/media/screenshots/enchanting-costs.png)
+
+## Mat Sniper
+
+A shopping list for crafting materials that get listed far below their usual price and sell out within seconds.
+
+- Add items with the search bar: type a name and pick it from the list that appears, or click the bar and Shift+click an item. Set the most you'll pay for each unit in its gold, silver and copper boxes (for example 4 silver for Runecloth), and optionally how many you want in **To buy**. It counts down as you buy, and the item is done at 0. Untick an item to keep it on the list without sniping it: fewer ticked items are each checked more often, which matters when cheap listings sell within seconds.
+- Press **Start sniping**: the add-on searches just the items on your list, over and over, until something is at or below your price. Then one press of the button, or the **Buy** key binding, buys every unit under your price at once. WoW needs a press for each purchase, so it can't buy entirely on its own.
+- The price is checked again before every purchase, so it never pays more than your limit. If some of the cheap ones sell first (12 seen, 10 left), it buys the 10 that are left. Purchases count towards the max spend per session.
 
 ## Merchants
 
@@ -64,6 +73,7 @@ Lists your recipes by profit: material cost (from the auction house or a vendor,
 - **Disenchant value** of gear, with each material, its chance and its auction price.
 - **Item counts on your characters**: how many each of your characters has in bags, bank and mail.
 - **Merchant price**: what a merchant charges for the item, and whether the auction house is cheaper. Auctionator's own Vendor line is what a merchant pays you. Shows for items you've seen at a merchant.
+- **Your sell rate**: how much of what you put up for auction actually sold, for example "80% (8 of 10 sold)". It's counted from the auction house's mail when you visit a mailbox: sold and expired auctions count, cancelled ones don't. The Crafting tab shows it too, in its **Sold** column, so a profitable craft that rarely sells stands out.
 - **Recipe profit before you learn it**: at a profession trainer, and on recipe items (Pattern:, Plans:, Recipe: and so on) in the auction house, the tooltip shows the craft's profit, what it sells for and what its reagents cost, so you know before you buy or learn it. Open each profession window once so the add-on knows its recipes.
 
 ![A gear tooltip with disenchant value and item counts](https://raw.githubusercontent.com/Havokzz/Auctionator_VendorSniper/main/media/screenshots/tooltip.png)
@@ -74,7 +84,7 @@ Hold **Alt** and click a bag item to disenchant it (needs Enchanting).
 
 ## Options
 
-Everything can be changed in **Options > AddOns > Auctionator: Vendor Sniper & Crafting**, or with `/vsnipe options`. Type `/vsnipe` for the chat commands.
+Everything can be changed in **Options > AddOns > Auctionator: Profiteer**, or with `/vsnipe options`. Type `/vsnipe` for the chat commands.
 
 ![The options page](https://raw.githubusercontent.com/Havokzz/Auctionator_VendorSniper/main/media/screenshots/options.png)
 

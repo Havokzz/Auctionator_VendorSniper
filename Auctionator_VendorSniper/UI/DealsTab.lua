@@ -280,7 +280,7 @@ function UI.CreateDealsTab(parent)
       GameTooltip:AddLine("Scans the whole auction house for deals (no cooldown). Click again while it runs to stop"
         .. " it.", 1, 1, 1, true)
     end
-    GameTooltip:AddLine("Key bindings: Options > Keybindings > Vendor Sniper.", 0.6, 0.8, 1, true)
+    GameTooltip:AddLine("Key bindings: Options > Keybindings > Profiteer.", 0.6, 0.8, 1, true)
     GameTooltip:Show()
   end)
   scanButton:SetScript("OnLeave", function()

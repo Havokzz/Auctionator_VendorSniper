@@ -145,8 +145,9 @@ local INNER_TABS_HEIGHT = 30 -- the row of inner tabs; the panels start below it
 local INSET_OVERLAP = 3      -- the inner tabs reach this far over the inset's top border, so they join it
 local PANEL_PADDING = { left = 6, right = 4, bottom = 4 } -- keeps the panels inside the inset's border
 local VIEWS = {
-  { key = "deals", label = "Vendor Deals", title = "Vendor Sniper: Vendor Deals" },
-  { key = "crafting", label = "Crafting", title = "Vendor Sniper: Crafting Profits" },
+  { key = "deals", label = "Vendor Deals", title = "Profiteer: Vendor Deals" },
+  { key = "crafting", label = "Crafting", title = "Profiteer: Crafting Profits" },
+  { key = "materials", label = "Mat Sniper", title = "Profiteer: Mat Sniper" },
 }
 
 local container -- the frame the auction house tab shows; holds the inner tabs and both panels
@@ -235,6 +236,7 @@ local function CreateContainer()
   container.panels = {
     deals = UI.CreateDealsTab(container),
     crafting = UI.CreateCraftingTab(container),
+    materials = UI.CreateMaterialsTab(container),
   }
   for _, panel in pairs(container.panels) do
     panel:ClearAllPoints()
@@ -271,12 +273,12 @@ end
 local function CreateFallbackToggle()
   UI.Background(container, 0.05, 0.05, 0.05, 0.97)
   container:SetFrameLevel(AuctionHouseFrame:GetFrameLevel() + 20)
-  local toggle = UI.Button(AuctionHouseFrame, "Vendor Sniper", 110, 22)
+  local toggle = UI.Button(AuctionHouseFrame, "Profiteer", 110, 22)
   toggle:SetPoint("TOPRIGHT", AuctionHouseFrame, "TOPRIGHT", -30, -2)
   toggle:SetScript("OnClick", function()
     container:SetShown(not container:IsShown())
   end)
-  VS.Print("LibAHTab wasn't found, so Vendor Sniper opens from a button at the top of the auction house instead of a"
+  VS.Print("LibAHTab wasn't found, so Profiteer opens from a button at the top of the auction house instead of a"
     .. " tab.")
 end
 
@@ -289,7 +291,8 @@ local function CreateTabs()
 
   local LibAHTab = LibStub and LibStub("LibAHTab-1-0", true)
   if LibAHTab then
-    LibAHTab:CreateTab("VendorSniper", container, "Vendor Sniper", "Vendor Sniper")
+    -- the ID stays "VendorSniper" (GetButton and the overlap check use it); only the shown name changed
+    LibAHTab:CreateTab("VendorSniper", container, "Profiteer", "Profiteer")
     if LibAHTab.GetButton then
       ourTabs = { LibAHTab:GetButton("VendorSniper") }
     end

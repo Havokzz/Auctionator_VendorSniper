@@ -1,5 +1,5 @@
 ## Interface: 16001
-## Title: Auctionator: Vendor Sniper & Crafting
+## Title: Auctionator: Profiteer
 ## Notes: Buys auctions listed below vendor or disenchant value, ranks your most profitable crafts, sells junk, buys merchant items in bulk, and adds disenchant values and alt item counts to tooltips. An unofficial companion add-on for Auctionator.
 ## Version: @project-version@
 ## Author: Havokzz
@@ -22,6 +22,8 @@ Scan.lua
 Buy.lua
 AutoSell.lua
 Profits.lua
+Sales.lua
+Shop.lua
 MerchantBuy.lua
 Recipes.lua
 Crafting.lua
@@ -32,6 +34,7 @@ BagIcons.lua
 UI\Widgets.lua
 UI\DealsTab.lua
 UI\CraftingTab.lua
+UI\MaterialsTab.lua
 UI\ProfessionsWindow.lua
 UI\ProfitsWindow.lua
 UI\Tabs.lua

@@ -725,6 +725,9 @@ events:SetScript("OnEvent", function(_, event, ...)
     if addon ~= VS.name or not tostring(func):find("Bid") and not tostring(func):find("Commodit") then
       return
     end
+    if not active then
+      return -- not Vendor Deals' purchase (Mat Sniper's, see Shop.lua)
+    end
     VS.Print("the game blocked %s, so this purchase didn't happen.", tostring(func))
     if target and offer and offer.kind == "item" then
       useBuyTab = true

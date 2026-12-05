@@ -1,14 +1,14 @@
 <Bindings>
-  <Binding name="VENDORSNIPER_BUY" category="Vendor Sniper">
-    VendorSniper_KeyBuy()
+  <Binding name="VENDORSNIPER_BUY" category="Profiteer" runOnUp="true">
+    VendorSniper_KeyBuy(keystate)
   </Binding>
-  <Binding name="VENDORSNIPER_SKIP" category="Vendor Sniper">
+  <Binding name="VENDORSNIPER_SKIP" category="Profiteer">
     VendorSniper_KeySkip()
   </Binding>
-  <Binding name="VENDORSNIPER_SCAN" category="Vendor Sniper">
+  <Binding name="VENDORSNIPER_SCAN" category="Profiteer">
     VendorSniper_KeyScan()
   </Binding>
-  <Binding name="VENDORSNIPER_PROFITS" category="Vendor Sniper">
+  <Binding name="VENDORSNIPER_PROFITS" category="Profiteer">
     VendorSniper_KeyProfits()
   </Binding>
 </Bindings>

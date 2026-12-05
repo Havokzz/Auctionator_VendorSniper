@@ -434,7 +434,7 @@ local function CreateWindow()
     ButtonFrameTemplate_HideButtonBar(f)
   end
   if f.SetTitle then
-    f:SetTitle("Vendor Sniper: Profits")
+    f:SetTitle("Profiteer: Profits")
   end
   tinsert(UISpecialFrames, f:GetName()) -- Escape closes it
   f:Hide()
@@ -443,7 +443,7 @@ local function CreateWindow()
   f.periodButtons = {}
   local previous
   for _, days in ipairs(PERIODS) do
-    local button = UI.Button(f, days .. " days", 74, 22)
+    local button = UI.FlatButton(f, days .. " days", 74, 22)
     if previous then
       button:SetPoint("LEFT", previous, "RIGHT", 4, 0)
     else
@@ -457,7 +457,7 @@ local function CreateWindow()
     f.periodButtons[#f.periodButtons + 1] = button
     previous = button
   end
-  local clear = UI.Button(f, "Clear history", 110, 22)
+  local clear = UI.FlatButton(f, "Clear history", 110, 22)
   clear:SetPoint("TOPRIGHT", -12, -30)
   clear:SetScript("OnClick", function()
     StaticPopup_Show("VENDORSNIPER_CLEAR_PROFITS")
@@ -542,7 +542,7 @@ function UI.ProfitsButton(parent)
   button:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
     GameTooltip:SetText("Profits")
-    GameTooltip:AddLine("What your Vendor Sniper purchases earned, by day, with a graph. Also opens with"
+    GameTooltip:AddLine("What your Vendor Deals purchases earned, by day, with a graph. Also opens with"
       .. " /vsnipe profits, a key binding, or the add-on menu by the minimap.", 1, 1, 1, true)
     GameTooltip:Show()
   end)
@@ -561,7 +561,7 @@ end
 
 function VendorSniper_OnAddonCompartmentEnter(_, button)
   GameTooltip:SetOwner(button or UIParent, "ANCHOR_LEFT")
-  GameTooltip:SetText("Auctionator: Vendor Sniper & Crafting")
+  GameTooltip:SetText("Auctionator: Profiteer")
   GameTooltip:AddLine("Click to open Profits.", 1, 1, 1)
   GameTooltip:Show()
 end

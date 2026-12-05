@@ -92,12 +92,32 @@ local function AddMerchantPriceLine(tooltip, link)
   end
 end
 
+-- How much of the item you put up for auction sold, from the auction house's mail (Sales.lua).
+local function AddSellRateLine(tooltip, link)
+  if VS.GetSetting("sellRateTooltip") == false then
+    return
+  end
+  local rate, sold, ended = VS.Sales.Rate(link)
+  if not sold or ended == 0 then -- nothing yet, or only cancelled
+    return
+  end
+  local text
+  if rate then
+    local color = rate >= 0.6 and GREEN_FONT_COLOR or rate >= 0.3 and YELLOW_FONT_COLOR or RED_FONT_COLOR
+    text = color:WrapTextInColorCode(("%d%%"):format(rate * 100 + 0.5)) .. (" (%d of %d sold)"):format(sold, ended)
+  else
+    text = ("%d of %d sold"):format(sold, ended) -- too few to call it a rate
+  end
+  tooltip:AddDoubleLine("Your sell rate", WHITE_FONT_COLOR:WrapTextInColorCode(text),
+    LABEL_COLOR.r, LABEL_COLOR.g, LABEL_COLOR.b)
+end
+
 -- "Will be sold to a vendor" for items the Buy button bought with Sell to vendor on.
 local function AddSellLine(tooltip, link)
   local itemID = C_Item.GetItemInfoInstant(link)
   local count = itemID and VS.AutoSell.MarkedCount(itemID) or 0
   if count > 0 then
-    tooltip:AddLine(("VendorSniper: %d will be sold at the next vendor%s"):format(count,
+    tooltip:AddLine(("Profiteer: %d will be sold at the next vendor%s"):format(count,
       VS.AutoSell.IsOn() and "" or " (Sell to vendor is off)"), 0.4, 0.8, 1)
   end
 end
@@ -233,7 +253,7 @@ local function OnAuctionatorTooltip(tooltip, link)
   if not link or not tooltip or tooltip:IsForbidden() or not tooltip.AddDoubleLine then
     return
   end
-  for _, add in ipairs({ AddMerchantPriceLine, AddRecipeItemLines }) do
+  for _, add in ipairs({ AddMerchantPriceLine, AddSellRateLine, AddRecipeItemLines }) do
     local ok, err = pcall(add, tooltip, link)
     if not ok then
       VS.Debug("tooltip error: %s", tostring(err))
@@ -302,6 +322,10 @@ local function OnItemTooltip(tooltip, data)
     local shown = ShownByAuctionator(tooltip, link)
     if not shown then
       ok, err = pcall(AddMerchantPriceLine, tooltip, link)
+      if not ok then
+        VS.Debug("tooltip error: %s", tostring(err))
+      end
+      ok, err = pcall(AddSellRateLine, tooltip, link)
       if not ok then
         VS.Debug("tooltip error: %s", tostring(err))
       end

@@ -76,7 +76,8 @@ local function BestSale(itemID)
 end
 
 -- Cost, sale value and profit of one recipe: { recipeID, profession, name, icon, output, link, made, cost,
--- unpriced, revenue, listed, via, profit, age, craftable, reagents = { {itemID, quantity, price, source} } }.
+-- unpriced, revenue, listed, via, profit, age, craftable, sellRate, sold, ended,
+-- reagents = { {itemID, quantity, price, source} } }.
 -- listed is what everything one craft makes sells for on the auction house before the 5% cut (nil when
 -- it's sold to a vendor).
 -- profit is nil when a price is missing.
@@ -94,6 +95,7 @@ function Crafting.Evaluate(recipeID, recipe, professionName)
   local sale, via, listed = BestSale(recipe.output)
   local revenue = sale and math.floor(sale * recipe.made) or nil
   local name, link, quality = C_Item.GetItemInfo(recipe.output)
+  local sellRate, sold, ended = VS.Sales.Rate(name or recipe.name)
   return {
     recipeID = recipeID,
     profession = professionName,
@@ -111,6 +113,9 @@ function Crafting.Evaluate(recipeID, recipe, professionName)
     profit = revenue and unpriced == 0 and (revenue - cost) or nil,
     age = via == "AH" and VS.Prices.AgeDays(recipe.output) or nil,
     craftable = CraftableFromBags(recipe),
+    sellRate = sellRate, -- your sell rate (Sales.lua): 0-1, or nil with too few sales
+    sold = sold,         -- units of the crafted item you sold, and units that ended (sold or expired)
+    ended = ended,
     reagents = reagents,
   }
 end

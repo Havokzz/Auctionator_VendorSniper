@@ -2,22 +2,31 @@ local _, VS = ...
 
 -- Key bindings, set in the game's Options > Keybindings > Vendor Sniper (declared in Bindings.xml). Buy and Skip
 -- do what clicking their buttons on Vendor Deals does, and only while it's open (on the Crafting tab they
--- switch to Vendor Deals); Scan works while the auction house is open. A key press counts as a click for the game's purchase rules, so Buy can buy:
+-- switch to Vendor Deals; on the Mat Sniper tab they check the list and buy from it); Scan works while the auction house is open. A key press counts as a click for the game's purchase rules, so Buy can buy:
 -- like the button, it only reads before the purchase call (see Buy.Click).
 
-BINDING_NAME_VENDORSNIPER_BUY = "Buy the current deal"
+BINDING_NAME_VENDORSNIPER_BUY = "Buy the current deal (Mat Sniper: next step)"
 BINDING_NAME_VENDORSNIPER_SKIP = "Skip the current deal"
 BINDING_NAME_VENDORSNIPER_SCAN = "Scan, or stop the scan"
 BINDING_NAME_VENDORSNIPER_PROFITS = "Open or close Profits"
 
 local function Press(key)
+  -- on the Mat Sniper tab the keys work its shopping list (Shop.lua): Buy does the next step, Skip stops
+  if VS.UI.IsSniperTabShown and VS.UI.IsSniperTabShown() and VendorSniperDB.sniperView == "materials" then
+    if key == "buy" then
+      VS.Shop.Press()
+    else
+      VS.Shop.Stop()
+    end
+    return
+  end
   local buttons = VS.UI.dealsButtons
   local button = buttons and buttons[key]
   if not (button and button:IsVisible()) then
     if VS.UI.IsSniperTabShown and VS.UI.IsSniperTabShown() then
       VS.UI.ShowSniperView("deals") -- on the Crafting tab: switch to Vendor Deals; press again to buy
     else
-      VS.Print("open Vendor Deals in the Vendor Sniper tab of the auction house to use this key.")
+      VS.Print("open Vendor Deals in the Profiteer tab of the auction house to use this key.")
     end
     return
   end
@@ -26,7 +35,15 @@ local function Press(key)
   end
 end
 
-function VendorSniper_KeyBuy()
+-- Runs on the key going down and coming up (runOnUp in Bindings.xml). Down does what a click does; up only
+-- matters on the Mat Sniper tab, where it confirms the quote the press asked for (Shop.Release).
+function VendorSniper_KeyBuy(keystate)
+  if keystate == "up" then
+    if VS.UI.IsSniperTabShown and VS.UI.IsSniperTabShown() and VendorSniperDB.sniperView == "materials" then
+      VS.Shop.Release()
+    end
+    return
+  end
   Press("buy")
 end
 

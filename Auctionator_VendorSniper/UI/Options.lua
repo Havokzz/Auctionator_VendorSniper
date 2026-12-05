@@ -5,7 +5,7 @@ local _, VS = ...
 
 local UI = VS.UI
 
-local TITLE = "Auctionator: Vendor Sniper & Crafting"
+local TITLE = "Auctionator: Profiteer"
 
 -- canvas is what the options window shows; it scrolls `panel`, which holds the controls, once they're
 -- taller than the window. The named frames are needed by Blizzard's scroll frame template.
@@ -166,8 +166,9 @@ title:SetText(TITLE)
 Gap(22)
 local subtitle = UI.Text(panel, "GameFontHighlightSmall")
 subtitle:SetPoint("TOPLEFT", 16, y)
-subtitle:SetText("An unofficial companion add-on for Auctionator. Vendor Deals and Crafting are in the Vendor Sniper"
-  .. " tab of the auction house window. Key bindings for Buy, Skip and Scan are under Keybindings > Vendor Sniper.")
+subtitle:SetText("An unofficial companion add-on for Auctionator. Vendor Deals, Crafting and Mat Sniper are in the"
+  .. " Profiteer tab of the auction house window. Key bindings for Buy, Skip and Scan are under Keybindings >"
+  .. " Profiteer.")
 Gap(18)
 
 Header("Vendor Deals")
@@ -203,6 +204,9 @@ Checkbox("disenchantTooltip", "Disenchant value",
 Checkbox("merchantPriceTooltip", "Merchant price",
   "Items sold by merchants show what a merchant charges (Auctionator's Vendor line is what a merchant pays you),"
   .. " and whether the auction house is cheaper.")
+Checkbox("sellRateTooltip", "Your sell rate",
+  "Item tooltips show how much of what you put up for auction sold, counted from the auction house's mail"
+  .. " (sold, expired; cancelled auctions don't count). The Crafting tab shows it in its Sold column.")
 Checkbox("itemCounts", "Item counts on your characters",
   "Item tooltips show how many each character has in bags, bank and mail, as of their last login.")
 

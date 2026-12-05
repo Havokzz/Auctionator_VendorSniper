@@ -15,10 +15,18 @@ local COLUMNS = {
   { key = "cost", header = "Cost", width = 100, right = -264 },
   { key = "made", header = "Makes", width = 40, right = -372 },
   { key = "craftable", header = "In bags", width = 50, right = -420 },
-  { key = "age", header = "Price age", width = 60, right = -478 },
-  { key = "profession", header = "Profession", width = 100, right = -546 },
+  { key = "age", header = "Age", width = 28, right = -478 },
+  { key = "sold", header = "Sold", width = 40, right = -514 },
+  { key = "profession", header = "Prof.", width = 36, right = -562 },
 }
-local NAME_RIGHT = -654
+local NAME_RIGHT = -606
+
+-- Short profession names for the narrow Profession column; others show their first four letters.
+local SHORT_PROFESSION = {
+  Alchemy = "Alch", Blacksmithing = "BS", Cooking = "Cook", Enchanting = "Ench", Engineering = "Eng",
+  ["First Aid"] = "FA", Inscription = "Insc", Jewelcrafting = "JC", Leatherworking = "LW", Mining = "Mine",
+  Tailoring = "Tail",
+}
 
 local GREY = "|cff808080"
 local GREEN, RED = "|cff40ff40", "|cffff5050"
@@ -31,8 +39,21 @@ local function AgeText(days)
   if not days then
     return ""
   end
-  local text = days == 0 and "today" or (days .. "d")
+  local text = days .. "d" -- days since the auction price was seen: 0d is today
   return days >= STALE_DAYS and (GREY .. text .. "|r") or text
+end
+
+-- Your sell rate of the crafted item (Sales.lua): green, yellow or red; grey "3/4" while there are too few
+-- sales to call it a rate; empty if you haven't sold any.
+local function SoldText(data)
+  if not data.sold or data.ended == 0 then
+    return ""
+  end
+  if not data.sellRate then
+    return ("%s%d/%d|r"):format(GREY, data.sold, data.ended)
+  end
+  local color = data.sellRate >= 0.6 and GREEN or data.sellRate >= 0.3 and "|cffffff00" or RED
+  return ("%s%d%%|r"):format(color, data.sellRate * 100 + 0.5)
 end
 
 -- Rows -------------------------------------------------------------------------------------------
@@ -168,8 +189,9 @@ local function InitRow(row, data)
   row.tooltipKind = nil -- a refresh under the cursor shows the new numbers
   row.icon:SetTexture(data.icon)
   row.name:SetText(data.link or data.name or ("item " .. data.output))
-  row.profession:SetText(GREY .. data.profession .. "|r")
+  row.profession:SetText(GREY .. (SHORT_PROFESSION[data.profession] or data.profession:sub(1, 4)) .. "|r")
   row.age:SetText(AgeText(data.age))
+  row.sold:SetText(SoldText(data))
   row.craftable:SetText(data.craftable > 0 and data.craftable or (GREY .. "0|r"))
   row.made:SetText(data.made == math.floor(data.made) and data.made or ("%.1f"):format(data.made))
   row.cost:SetText(Money(data.cost) .. (data.unpriced > 0 and (RED .. " +?|r") or ""))
@@ -314,6 +336,7 @@ function UI.CreateCraftingTab(parent)
     end
   end)
   VS.On("CRAFTING_CHANGED", RefreshSoon)
+  VS.On("SALES_CHANGED", RefreshSoon) -- auction mail counted (the Sold column)
   VS.On("SCAN_DONE", RefreshSoon)
   VS.On("PRICES_UPDATED", RefreshSoon) -- Auctionator saved new prices, which ends after SCAN_DONE
   VS.On("SCAN_CHANGED", function()

@@ -1,0 +1,863 @@
+local _, VS = ...
+
+-- Mat Sniper: a shopping list of crafting materials, each with the most you'll pay per unit and, optionally,
+-- how many you still want ("To buy", counted down as purchases go through). Cheap materials sell out within
+-- seconds, so instead of a full scan only the items on the list are searched, over and over while sniping.
+--
+-- WoW needs a real click or key press for each purchase call, and search results arrive after the press, so a
+-- press can't search and buy at once. Instead the waiting is done in between:
+--   IDLE        press: start sniping
+--   WATCHING    the list is searched item by item, again and again (a short pause between rounds), until
+--               something is at or below its price. Nothing needs pressing while it watches.
+--   READY       press: buy it. Commodities (cloth, herbs, ore...): StartCommoditiesPurchase for every unit
+--               under the price; other items: PlaceBid on the cheapest auction under the price.
+--               Where the game allows it, the commodity quote is asked for without a press (startNeedsPress
+--               is learned the first time the game blocks it), so this step is skipped.
+--   QUOTING     the server works out the total
+--   CONFIRM     press, or letting go of the press that asked for the quote (Shop.Release; the game counts
+--               a key or mouse button going up as a press too): ConfirmCommoditiesPurchase. The quote
+--               must not be more than what the search saw, so no unit costs more than its price; if some
+--               were bought meanwhile (12 seen, 10 left), the item is searched again and the units still
+--               under the price are quoted instead.
+--   PURCHASING  then back to watching.
+-- The purchase call is the first thing a press does: Forever blocks purchases that come after other work
+-- (see Buy.lua). Purchases count towards the session's max spend, like Vendor Deals.
+--
+-- Saved: VendorSniperDB.shopList = { { itemID, maxPrice (copper per unit, nil = not set), toBuy (nil = no
+-- limit; 0 = done), off (true = unticked: kept on the list, not sniped) } }. Also finds items by name for
+-- the tab's search bar (an auction house browse search).
+
+VS.Shop = {}
+local Shop = VS.Shop
+
+-- Test log (/vsnipe shoplog on|off|clear): every press, release, state change, search, quote and purchase,
+-- with the time, kept in VendorSniperDB.shopLog (saved on /reload or logout) for reading outside the game.
+local LOG_MAX = 20000
+local COPY_LINES = 400 -- lines /vsnipe shoplog copy shows: the end of a session, short enough to paste
+local idlePresses, idleReleases = 0, 0 -- presses and releases that did nothing, counted instead of logged
+
+local function Log(text, ...)
+  if select("#", ...) > 0 then
+    text = text:format(...)
+  end
+  VS.Debug("shop: %s", text)
+  if VendorSniperDB and VendorSniperDB.shopLogOn then
+    VendorSniperDB.shopLog = VendorSniperDB.shopLog or {}
+    local log = VendorSniperDB.shopLog
+    if idlePresses + idleReleases > 0 then
+      log[#log + 1] = ("%s %.3f (%d presses and %d releases did nothing)"):format(date("%H:%M:%S"), GetTime(),
+        idlePresses, idleReleases)
+      idlePresses, idleReleases = 0, 0
+    end
+    log[#log + 1] = ("%s %.3f %s"):format(date("%H:%M:%S"), GetTime(), text)
+    if #log > LOG_MAX then
+      table.remove(log, 1)
+    end
+  end
+end
+
+function Shop.SetLog(command)
+  if command == "on" then
+    VendorSniperDB.shopLogOn = true
+    VS.Print("Mat Sniper test log on (%d lines so far). /reload when done so it's saved.",
+      #(VendorSniperDB.shopLog or {}))
+  elseif command == "off" then
+    VendorSniperDB.shopLogOn = nil
+    VS.Print("Mat Sniper test log off; /reload to save it.")
+  elseif command == "clear" then
+    VendorSniperDB.shopLog = nil
+    VS.Print("Mat Sniper test log cleared.")
+  elseif command == "copy" then
+    -- the newest lines only, in a box to copy from: no character names in them, unlike the saved data file
+    local log = VendorSniperDB.shopLog or {}
+    if #log == 0 then
+      VS.Print("the Mat Sniper test log is empty. Turn it on with /vsnipe shoplog on and try again.")
+      return
+    end
+    local first = math.max(1, #log - COPY_LINES + 1)
+    local lines = { ("Profiteer %s, Mat Sniper log: last %d of %d lines"):format(VS.version or "?",
+      #log - first + 1, #log) }
+    for i = first, #log do
+      lines[#lines + 1] = log[i]
+    end
+    VS.UI.ShowCopyBox("Mat Sniper log", table.concat(lines, "\n"))
+  else
+    VS.Print("Mat Sniper test log is %s, %d lines. Use /vsnipe shoplog on, off, clear or copy.",
+      VendorSniperDB.shopLogOn and "on" or "off", #(VendorSniperDB.shopLog or {}))
+  end
+end
+
+local SEARCH_TIMEOUT = 4   -- seconds without results before an item counts as not on sale
+-- Units a search showed are often gone by the time our quote or purchase reaches the server: another buyer
+-- took them in that second or two, or the search was a little behind (test logs: 3 Mageweave at 2s 50c in
+-- the search, quoted at 4s 65c). Once a quote comes back higher than the search, or a purchase fails, the
+-- listings it was meant to buy (price and amount) are "phantoms", skipped for PHANTOM_TIME so they aren't
+-- chased again and again. Short, so a seller's new batch at the same price and amount isn't missed for
+-- long; a new listing with a different amount still counts at once. (A quote also makes the game refresh
+-- that item's search: that's the second results event in the logs, not a second answer from the server.)
+local PHANTOM_TIME = 5
+local ROUND_PAUSE = 0.3    -- seconds between rounds of searches while watching (the throttle still applies)
+local CONFIRM_DELAY = 0.15 -- a confirm sooner than this after the quote is ignored: the server needs a
+                           -- moment (test log: 1 of 13 such confirms went through, against ~40% otherwise)
+local QUOTE_TIMEOUT = 10
+local QUOTE_HOLD = 30      -- seconds a quote waits for its confirming press before it's let go
+local PURCHASE_TIMEOUT = 8
+local REQUOTES = 3         -- searches again in a row when quotes come back above what the search saw
+local THROTTLE_RETRY = 0.2
+local ONE_LISTING_TIME = 20 -- seconds an item stays on one listing per purchase after a failed batch
+local DEFAULT_SHARE = 0.8  -- a new item's price limit: this share of Auctionator's price, when it has one
+local NAME_RESULTS = 12
+
+local AuctionError = Enum.AuctionHouseError or {}
+local SOLD_ERRORS = {} -- the auction is gone or can't be bought by us
+for _, name in ipairs({ "ItemNotFound", "ItemNotAvailable", "HigherBid", "BidOwn", "DoubleBid" }) do
+  if AuctionError[name] then
+    SOLD_ERRORS[AuctionError[name]] = true
+  end
+end
+
+Shop.IDLE, Shop.WATCHING, Shop.READY = "idle", "watching", "ready"
+Shop.QUOTING, Shop.CONFIRM, Shop.PURCHASING = "quoting", "confirm", "purchasing"
+
+local state = Shop.IDLE
+local active = false
+local token = 0       -- every state change cancels the previous state's timers
+local queue = {}      -- list entries still to search in this round
+local checking        -- the entry being searched
+local searchID = 0
+local phantoms = {}   -- itemID -> { ["price:amount"] = GetTime() until which that listing is skipped }
+local rounds = 0
+local offer           -- what's being bought: { entry, kind = "commodity", quantity, cost } or
+                      -- { entry, kind = "item", auctions = {...} }
+local quote           -- the server's total for the commodity purchase being confirmed
+local quotedAt        -- GetTime() it arrived
+local requotes = 0
+local autoQuoting = false -- the current quote was asked for without a press
+local moneyBefore
+local results = {}    -- itemID -> what the last search found: { units, cost, cheapest, at } or { none = true }
+local bought = 0      -- units bought this session
+-- itemID -> GetTime() until which only its cheapest listing is bought per purchase. A batch spans several
+-- listings, and if another buyer takes any one of them before it goes through, the server fails the whole
+-- purchase; one listing at a time can only lose that one. Set when a batch of several listings fails (or
+-- its quote comes back higher), and kept while failures keep coming.
+local oneListingUntil = {}
+local nameSearch      -- callback waiting for a browse search's results
+
+-- The list ---------------------------------------------------------------------------------------
+
+function Shop.GetList()
+  VendorSniperDB.shopList = VendorSniperDB.shopList or {}
+  return VendorSniperDB.shopList
+end
+
+local function Changed()
+  VS.Fire("SHOP_CHANGED")
+end
+
+local function ItemLink(itemID)
+  return select(2, C_Item.GetItemInfo(itemID)) or ("item " .. itemID)
+end
+
+function Shop.Add(itemID)
+  if not itemID then
+    return
+  end
+  local list = Shop.GetList()
+  for _, entry in ipairs(list) do
+    if entry.itemID == itemID then
+      VS.Print("%s is already on the list.", ItemLink(itemID))
+      return
+    end
+  end
+  local price = VS.Prices.Auction(itemID)
+  list[#list + 1] = { itemID = itemID, maxPrice = price and math.max(1, math.floor(price * DEFAULT_SHARE)) or nil }
+  Changed()
+end
+
+function Shop.Remove(index)
+  table.remove(Shop.GetList(), index)
+  Changed()
+end
+
+function Shop.SetPrice(index, copper)
+  local entry = Shop.GetList()[index]
+  if entry then
+    entry.maxPrice = copper and copper > 0 and copper or nil
+    Changed()
+  end
+end
+
+-- The Snipe tick: unticked items stay on the list, with their price and To buy, but aren't searched. A tick
+-- joins the next round; an untick leaves this one (a purchase of it already under way finishes).
+function Shop.SetSniping(index, on)
+  local entry = Shop.GetList()[index]
+  if not entry then
+    return
+  end
+  entry.off = not on or nil
+  if not on then
+    for i = #queue, 1, -1 do
+      if queue[i] == entry then
+        table.remove(queue, i)
+      end
+    end
+  end
+  Changed()
+end
+
+-- How many still to buy: nil = no limit, 0 = done.
+function Shop.SetToBuy(index, quantity)
+  local entry = Shop.GetList()[index]
+  if entry then
+    entry.toBuy = quantity and math.max(0, math.floor(quantity)) or nil
+    Changed()
+  end
+end
+
+function Shop.GetResult(itemID)
+  return results[itemID]
+end
+
+-- Entries that are searched: ticked (off = unticked), priced and not done.
+local function Wanted(entry)
+  return not entry.off and entry.maxPrice ~= nil and entry.toBuy ~= 0
+end
+
+-- State ------------------------------------------------------------------------------------------
+
+local function SetState(newState)
+  if newState ~= state then
+    Log("state %s -> %s%s", state, newState, offer and (" (%s x%s)"):format(offer.entry.itemID,
+      tostring(offer.quantity or (offer.auctions and offer.auctions[1] and offer.auctions[1].quantity))) or "")
+  end
+  state = newState
+  token = token + 1
+  Changed()
+end
+
+local function After(seconds, fn)
+  local mine = token
+  C_Timer.After(seconds, function()
+    if mine == token then
+      fn()
+    end
+  end)
+end
+
+-- What may be spent now: our money, capped by the session's max spend.
+local function Budget()
+  local budget = GetMoney()
+  local maxSpend = VS.GetSetting("maxSpend") or 0
+  if maxSpend > 0 then
+    budget = math.min(budget, maxSpend - VS.session.spent)
+  end
+  return math.max(0, budget)
+end
+
+local function CancelQuote()
+  if state == Shop.QUOTING or state == Shop.CONFIRM then
+    C_AuctionHouse.CancelCommoditiesPurchase()
+  end
+  quote = nil
+end
+
+-- Watching ---------------------------------------------------------------------------------------
+
+local SearchNext, Offer, NothingToSnipe -- defined below
+
+-- Back to watching: carry on with this round, or start the next after a pause.
+local function Watch(pause)
+  offer, quote, requotes = nil, nil, 0
+  if state == Shop.IDLE then
+    return
+  end
+  SetState(Shop.WATCHING)
+  if #queue > 0 then
+    SearchNext()
+  else
+    After(pause or ROUND_PAUSE, SearchNext)
+  end
+end
+
+local function StartRound()
+  wipe(queue)
+  for _, entry in ipairs(Shop.GetList()) do
+    if Wanted(entry) then
+      queue[#queue + 1] = entry
+    end
+  end
+  rounds = rounds + 1
+  return #queue > 0
+end
+
+-- Said at most every few seconds: a spammed key would otherwise repeat it on every press.
+local lastNothing = 0
+function NothingToSnipe()
+  if GetTime() - lastNothing > 5 then
+    lastNothing = GetTime()
+    VS.Print("nothing to snipe: tick an item, give it a price, and a To buy above 0 (or empty).")
+  end
+end
+
+function SearchNext()
+  if not active or state ~= Shop.WATCHING or checking then
+    return
+  end
+  if #queue == 0 and not StartRound() then
+    NothingToSnipe()
+    SetState(Shop.IDLE)
+    return
+  end
+  if not C_AuctionHouse.IsThrottledMessageSystemReady() then
+    After(THROTTLE_RETRY, SearchNext)
+    return
+  end
+  local entry = table.remove(queue, 1)
+  checking = entry
+  searchID = searchID + 1
+  local mine = searchID
+  C_AuctionHouse.SendSearchQuery(C_AuctionHouse.MakeItemKey(entry.itemID), {}, true)
+  Changed() -- the button names the item being checked
+  Log("search %d: item %d (round %d, %d left in round)", mine, entry.itemID, rounds, #queue)
+  C_Timer.After(SEARCH_TIMEOUT, function()
+    if mine == searchID and checking == entry then
+      Log("search %d: no answer in %ds, counted as not on sale", mine, SEARCH_TIMEOUT)
+      checking = nil
+      results[entry.itemID] = { none = true, at = time() }
+      Changed()
+      if #queue > 0 then
+        SearchNext()
+      else
+        After(ROUND_PAUSE, SearchNext)
+      end
+    end
+  end)
+end
+
+-- Searches one entry again straight away (its quote came back higher than its search: some were bought).
+local function Recheck(entry)
+  for i = #queue, 1, -1 do
+    if queue[i] == entry then
+      table.remove(queue, i)
+    end
+  end
+  table.insert(queue, 1, entry)
+  Watch(0)
+end
+
+-- Units of a commodity under the entry's price, cheapest first, within To buy and the budget.
+local function ReadCommodity(entry)
+  local itemID = entry.itemID
+  local budget = Budget()
+  local quantity, cost, cheapest, listings, rows, skipped = 0, 0, nil, 0, {}, 0
+  local oneListing = (oneListingUntil[itemID] or 0) > GetTime()
+  local now, known = GetTime(), phantoms[itemID]
+  for index = 1, C_AuctionHouse.GetNumCommoditySearchResults(itemID) do
+    local row = C_AuctionHouse.GetCommoditySearchResultInfo(itemID, index)
+    if not row then
+      break
+    end
+    local key = row.unitPrice .. ":" .. row.quantity
+    if known and (known[key] or 0) > now then
+      skipped = skipped + 1
+    else
+      cheapest = cheapest or row.unitPrice
+      -- sorted by unit price, and the server sells the cheapest units first: stop at the first row that's
+      -- too dear, or our own
+      if row.unitPrice > entry.maxPrice or row.containsOwnerItem then
+        break
+      end
+      local units = row.quantity
+      if entry.toBuy then
+        units = math.min(units, entry.toBuy - quantity)
+      end
+      units = math.min(units, math.floor((budget - cost) / row.unitPrice))
+      if units <= 0 then
+        break
+      end
+      quantity, cost = quantity + units, cost + units * row.unitPrice
+      listings = listings + 1
+      rows[#rows + 1] = key
+      if oneListing then
+        break -- after a failed batch: just the cheapest listing, then the next one
+      end
+    end
+  end
+  if skipped > 0 then
+    Log("skipped %d phantom listing%s of item %d", skipped, skipped == 1 and "" or "s", itemID)
+  end
+  results[itemID] = { units = quantity, cost = cost, cheapest = cheapest, at = time() }
+  if quantity > 0 then
+    return { entry = entry, kind = "commodity", quantity = quantity, cost = cost, listings = listings,
+      oneListing = oneListing, rows = rows }
+  end
+end
+
+-- The listings a failed offer was meant to buy turned out not to be there: skip them for a while.
+local function Phantoms(failed)
+  if not (failed and failed.rows) then
+    return
+  end
+  local itemID = failed.entry.itemID
+  phantoms[itemID] = phantoms[itemID] or {}
+  local now = GetTime()
+  for key, untilTime in pairs(phantoms[itemID]) do
+    if untilTime <= now then
+      phantoms[itemID][key] = nil
+    end
+  end
+  for _, key in ipairs(failed.rows) do
+    phantoms[itemID][key] = now + PHANTOM_TIME
+  end
+  Log("phantoms: %s of item %d skipped for %ds", table.concat(failed.rows, ", "), itemID, PHANTOM_TIME)
+end
+
+-- A batch of several listings failed (or its quote came back higher): buy one listing at a time for a while.
+local function OneListingFor(failed)
+  if failed and failed.kind == "commodity" and (failed.listings > 1 or failed.oneListing) then
+    oneListingUntil[failed.entry.itemID] = GetTime() + ONE_LISTING_TIME
+  end
+end
+
+-- Auctions of a non-commodity item under the entry's price per unit, cheapest first.
+local function ReadItems(entry, itemKey)
+  local budget = Budget()
+  local auctions, quantity, cost, cheapest = {}, 0, 0, nil
+  for index = 1, C_AuctionHouse.GetNumItemSearchResults(itemKey) do
+    local row = C_AuctionHouse.GetItemSearchResultInfo(itemKey, index)
+    if row and row.buyoutAmount and not row.containsOwnerItem then
+      local each = row.buyoutAmount / math.max(1, row.quantity or 1)
+      cheapest = math.min(cheapest or each, each)
+      if each <= entry.maxPrice then
+        auctions[#auctions + 1] = { auctionID = row.auctionID, price = row.buyoutAmount, quantity = row.quantity }
+      end
+    end
+  end
+  table.sort(auctions, function(a, b)
+    return a.price / a.quantity < b.price / b.quantity
+  end)
+  local kept = {}
+  for _, auction in ipairs(auctions) do
+    if cost + auction.price <= budget and (not entry.toBuy or quantity + auction.quantity <= entry.toBuy) then
+      kept[#kept + 1] = auction
+      quantity, cost = quantity + auction.quantity, cost + auction.price
+    end
+  end
+  results[entry.itemID] = { units = quantity, cost = cost, cheapest = cheapest and math.floor(cheapest), at = time() }
+  if #kept > 0 then
+    return { entry = entry, kind = "item", auctions = kept }
+  end
+end
+
+-- Asks for the commodity quote without a press, where the game allows it.
+local function AutoQuote()
+  autoQuoting = true
+  SetState(Shop.QUOTING) -- before the call: a block is reported during it (ADDON_ACTION_BLOCKED)
+  C_AuctionHouse.StartCommoditiesPurchase(offer.entry.itemID, offer.quantity)
+  if state == Shop.QUOTING then
+    After(QUOTE_TIMEOUT, function()
+      CancelQuote()
+      Recheck(offer.entry)
+    end)
+  end
+end
+
+-- Something at or below its price was found: buy it (the next press), checking the rest of the list later.
+function Offer(found)
+  offer, quote = found, nil
+  if found.kind == "commodity" and not VendorSniperDB.shopStartNeedsPress then
+    AutoQuote()
+  else
+    SetState(Shop.READY)
+  end
+end
+
+-- Buying -----------------------------------------------------------------------------------------
+
+local function Bought(quantity, paid)
+  Log("BOUGHT %d of item %d for %s (To buy left before: %s, %s listing%s%s)", quantity, offer.entry.itemID,
+    tostring(paid), tostring(offer.entry.toBuy), tostring(offer.listings or 1), offer.listings == 1 and "" or "s",
+    offer.oneListing and ", one-listing mode" or "")
+  local entry = offer.entry
+  VS.session.spent = VS.session.spent + paid
+  VS.Fire("SESSION_CHANGED")
+  bought = bought + quantity
+  if entry.toBuy then
+    entry.toBuy = math.max(0, entry.toBuy - quantity)
+  end
+  VS.Print("bought %d %s for %s%s.", quantity, ItemLink(entry.itemID), VS.FormatMoney(paid),
+    entry.toBuy == 0 and " - that's all you wanted" or "")
+  if offer.kind == "item" then
+    table.remove(offer.auctions, 1)
+    -- the next auction under the price, while more are wanted and affordable
+    local nextAuction = offer.auctions[1]
+    if nextAuction and (not entry.toBuy or nextAuction.quantity <= entry.toBuy) and nextAuction.price <= Budget() then
+      SetState(Shop.READY)
+      return
+    end
+  end
+  -- search the same item again first: more may have been listed under the price
+  if entry.toBuy ~= 0 then
+    Recheck(entry)
+  else
+    Watch(0)
+  end
+end
+
+local function Gone(reason)
+  Log("gone: %s", tostring(reason))
+  if offer and reason then
+    VS.Print("%s: %s", ItemLink(offer.entry.itemID), reason)
+  end
+  Watch(0)
+end
+
+-- What the button says: state, itemID, units, price (nil when nothing is on offer).
+function Shop.GetStep()
+  if not offer then
+    return state
+  end
+  if offer.kind == "commodity" then
+    return state, offer.entry.itemID, offer.quantity, quote or offer.cost
+  end
+  local auction = offer.auctions[1]
+  return state, offer.entry.itemID, auction and auction.quantity, auction and auction.price
+end
+
+-- The item being searched right now (its ID), or nil: the button shows it while sniping.
+function Shop.GetChecking()
+  return checking and checking.itemID
+end
+
+function Shop.GetStats()
+  local wanted = 0
+  for _, entry in ipairs(Shop.GetList()) do
+    if Wanted(entry) then
+      wanted = wanted + 1
+    end
+  end
+  return wanted, rounds, bought
+end
+
+function Shop.IsSniping()
+  return state ~= Shop.IDLE
+end
+
+function Shop.Stop()
+  CancelQuote()
+  wipe(queue)
+  checking, offer = nil, nil
+  SetState(Shop.IDLE)
+end
+
+-- Buys the quoted commodity. Only from a press or a release (the confirm call comes first).
+local function Confirm()
+  local money = GetMoney()
+  C_AuctionHouse.ConfirmCommoditiesPurchase(offer.entry.itemID, offer.quantity)
+  moneyBefore = money
+  SetState(Shop.PURCHASING)
+  After(PURCHASE_TIMEOUT, function()
+    Gone("no answer from the auction house; check your mail.")
+  end)
+end
+
+-- Letting go of the button or the Buy key: the game counts that as a press of its own. If the quote asked for
+-- on the way down is back already, it's confirmed now, so a normal press (or holding it a moment) buys in
+-- one go. If it isn't back yet, the button says Confirm and the next press buys.
+-- True once the quote has had CONFIRM_DELAY to settle, so a confirm now can go through.
+local function QuoteSettled()
+  return quotedAt ~= nil and GetTime() - quotedAt >= CONFIRM_DELAY
+end
+
+function Shop.Release()
+  if state == Shop.CONFIRM and offer and quote and QuoteSettled() then
+    Confirm()
+    Log("release: confirmed (quote %s)", tostring(quote))
+  else
+    idleReleases = idleReleases + 1
+  end
+end
+
+-- The tab's big button and the Buy key binding, on the way down. Never call this from anything that isn't a
+-- click or key press: the purchase call must come first.
+-- Safe to spam: a press only acts in IDLE (start), READY (one purchase call) and CONFIRM (one confirm), and
+-- each of those moves on to a state where presses do nothing (WATCHING, QUOTING, PURCHASING) before the
+-- next press can arrive, so one press never buys twice. Spending is capped by each item's price, To buy and
+-- the session's max spend, whatever the pressing.
+local function PressStep()
+  if state == Shop.READY and offer and offer.kind == "commodity" then
+    if offer.cost > Budget() then
+      Gone("not enough money left (or the session's max spend is reached).")
+      return
+    end
+    C_AuctionHouse.StartCommoditiesPurchase(offer.entry.itemID, offer.quantity)
+    autoQuoting, quote = false, nil
+    SetState(Shop.QUOTING)
+    After(QUOTE_TIMEOUT, function()
+      CancelQuote()
+      Recheck(offer.entry)
+    end)
+  elseif state == Shop.READY and offer and offer.kind == "item" then
+    local auction = offer.auctions[1]
+    local money = GetMoney()
+    C_AuctionHouse.PlaceBid(auction.auctionID, auction.price)
+    moneyBefore = money
+    SetState(Shop.PURCHASING)
+    After(PURCHASE_TIMEOUT, function()
+      Gone("no answer from the auction house; check your mail.")
+    end)
+  elseif state == Shop.CONFIRM and offer and quote and QuoteSettled() then
+    Confirm()
+  elseif state == Shop.IDLE then
+    if not (AuctionHouseFrame and AuctionHouseFrame:IsShown()) then
+      VS.Print("open the auction house first.")
+      return
+    end
+    local anything = false
+    for _, entry in ipairs(Shop.GetList()) do
+      anything = anything or Wanted(entry)
+    end
+    if not anything then
+      NothingToSnipe()
+      return
+    end
+    wipe(queue)
+    rounds = 0
+    SetState(Shop.WATCHING)
+    SearchNext()
+  end
+end
+
+function Shop.Press()
+  local before = state
+  PressStep() -- first: it holds the purchase call
+  if state == before then
+    idlePresses = idlePresses + 1
+  else
+    Log("press in %s -> %s", before, state)
+  end
+end
+
+-- The Mat Sniper tab tells us when it's visible; nothing runs while it isn't.
+function Shop.SetActive(isActive)
+  if active == isActive then
+    return
+  end
+  active = isActive
+  if not active then
+    Shop.Stop()
+  end
+end
+
+-- Finding items by name: an auction house browse search, so it finds anything on sale. callback(list of
+-- { itemID, name, icon }).
+function Shop.FindByName(text, callback)
+  if VS.Scan.IsBusy() then
+    VS.Print("wait for the scan to finish before searching.")
+    return
+  end
+  if not C_AuctionHouse.IsThrottledMessageSystemReady() then
+    C_Timer.After(THROTTLE_RETRY, function()
+      Shop.FindByName(text, callback)
+    end)
+    return
+  end
+  nameSearch = callback
+  C_AuctionHouse.SendBrowseQuery({ searchString = text, sorts = {}, filters = {}, itemClassFilters = {} })
+end
+
+local function NameResults()
+  local callback = nameSearch
+  nameSearch = nil
+  local found, seen = {}, {}
+  for _, result in ipairs(C_AuctionHouse.GetBrowseResults()) do
+    local itemID = result.itemKey and result.itemKey.itemID
+    if itemID and not seen[itemID] then
+      seen[itemID] = true
+      local name, _, _, _, _, _, _, _, _, icon = C_Item.GetItemInfo(itemID)
+      found[#found + 1] = { itemID = itemID, name = name or ("item " .. itemID),
+        icon = icon or C_Item.GetItemIconByID(itemID) }
+      if #found >= NAME_RESULTS then
+        break
+      end
+    end
+  end
+  callback(found)
+end
+
+-- Events -----------------------------------------------------------------------------------------
+
+-- A search's results were read: buy what's under the price, or carry on watching.
+local function Searched(found)
+  local result = checking and results[checking.itemID]
+  if result then
+    Log("results item %d: %s under %s for %s, cheapest %s", checking.itemID, tostring(result.units),
+      tostring(checking.maxPrice), tostring(result.cost), tostring(result.cheapest))
+  end
+  checking = nil
+  if found then
+    Offer(found)
+  else
+    Changed()
+    if #queue > 0 then
+      SearchNext()
+    else
+      After(ROUND_PAUSE, SearchNext)
+    end
+  end
+end
+
+local events = CreateFrame("Frame")
+for _, event in ipairs({ "COMMODITY_SEARCH_RESULTS_UPDATED", "ITEM_SEARCH_RESULTS_UPDATED", "COMMODITY_PRICE_UPDATED",
+  "COMMODITY_PRICE_UNAVAILABLE", "COMMODITY_PURCHASE_SUCCEEDED", "COMMODITY_PURCHASE_FAILED",
+  "AUCTION_HOUSE_PURCHASE_COMPLETED", "AUCTION_HOUSE_SHOW_ERROR", "PLAYER_MONEY", "AUCTION_HOUSE_CLOSED",
+  "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", "ADDON_ACTION_BLOCKED", "ADDON_ACTION_FORBIDDEN" }) do
+  VS.SafeRegister(events, event)
+end
+
+local function OnEvent(_, event, ...)
+  local logging = VendorSniperDB and VendorSniperDB.shopLogOn and state ~= Shop.IDLE
+  if logging and event ~= "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED"
+    and (event ~= "PLAYER_MONEY" or state == Shop.PURCHASING) then
+    local a, b, c = ...
+    if type(a) == "table" then
+      a = "itemKey " .. tostring(a.itemID)
+    end
+    Log("event %s %s %s %s", event, tostring(a), tostring(b), tostring(c))
+  end
+  if event == "AUCTION_HOUSE_CLOSED" then
+    Shop.SetActive(false)
+    nameSearch = nil
+    return
+  elseif event == "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED" then
+    if nameSearch then
+      NameResults()
+    end
+    return
+  elseif event == "ADDON_ACTION_BLOCKED" or event == "ADDON_ACTION_FORBIDDEN" then
+    -- the game wants a press for the quote too: remember it, and wait for the press
+    local addon, func = ...
+    if addon == VS.name and tostring(func):find("StartCommoditiesPurchase") and autoQuoting
+      and state == Shop.QUOTING then
+      VendorSniperDB.shopStartNeedsPress = true
+      autoQuoting = false
+      Log("BLOCKED %s: the game wants a press to start a purchase; asking for one from now on", tostring(func))
+      SetState(Shop.READY)
+    end
+    return
+  end
+  if not active or state == Shop.IDLE then
+    return
+  end
+
+  if event == "COMMODITY_SEARCH_RESULTS_UPDATED" then
+    local itemID = ...
+    if not checking or itemID ~= checking.itemID then
+      return
+    end
+    -- the event also comes while a search restarts with no rows yet; wait for the real ones
+    local AH = C_AuctionHouse
+    if AH.GetNumCommoditySearchResults(itemID) == 0
+      and not (AH.HasFullCommoditySearchResults and AH.HasFullCommoditySearchResults(itemID)) then
+      return
+    end
+    Searched(ReadCommodity(checking))
+
+  elseif event == "ITEM_SEARCH_RESULTS_UPDATED" then
+    local itemKey = ...
+    if not checking or not itemKey or itemKey.itemID ~= checking.itemID then
+      return
+    end
+    if C_AuctionHouse.GetNumItemSearchResults(itemKey) == 0
+      and not (C_AuctionHouse.HasFullItemSearchResults and C_AuctionHouse.HasFullItemSearchResults(itemKey)) then
+      return
+    end
+    Searched(ReadItems(checking, itemKey))
+
+  elseif event == "COMMODITY_PRICE_UPDATED" then
+    if state ~= Shop.QUOTING or not offer then
+      return
+    end
+    local _, total = ...
+    -- no more than the search saw for these units: then none of them costs more than its price
+    if total and total <= offer.cost and total <= Budget() then
+      quote, quotedAt = total, GetTime()
+      SetState(Shop.CONFIRM)
+      After(QUOTE_HOLD, function()
+        CancelQuote()
+        Recheck(offer.entry)
+      end)
+    else
+      -- some of the cheap units were bought meanwhile: search again and quote what's left under the price
+      CancelQuote()
+      requotes = requotes + 1
+      if requotes > REQUOTES then
+        Gone("its price keeps rising above your limit; skipped for now.")
+      else
+        Log("quote %s above the %s seen (try %d, %d listings); checking again", tostring(total),
+          tostring(offer.cost), requotes, offer.listings or 0)
+        OneListingFor(offer)
+        Phantoms(offer)
+        local entry, tries = offer.entry, requotes
+        Recheck(entry)
+        requotes = tries
+      end
+    end
+
+  elseif event == "COMMODITY_PRICE_UNAVAILABLE" then
+    if state == Shop.QUOTING and offer then
+      -- fewer units on sale than asked for: search again and take what's left
+      CancelQuote()
+      Recheck(offer.entry)
+    end
+
+  elseif event == "COMMODITY_PURCHASE_SUCCEEDED" then
+    if state == Shop.PURCHASING and offer and offer.kind == "commodity" then
+      Bought(offer.quantity, quote or offer.cost)
+    end
+
+  elseif event == "COMMODITY_PURCHASE_FAILED" then
+    if state == Shop.PURCHASING and offer and offer.kind == "commodity" then
+      Log("purchase FAILED (%d listing%s%s); checking again", offer.listings, offer.listings == 1 and "" or "s",
+        offer.oneListing and ", one-listing mode" or "")
+      OneListingFor(offer)
+      Phantoms(offer)
+      Recheck(offer.entry) -- someone may have bought them first: buy what's left
+    end
+
+  elseif event == "AUCTION_HOUSE_PURCHASE_COMPLETED" then
+    local auctionID = ...
+    local auction = offer and offer.kind == "item" and offer.auctions[1]
+    if state == Shop.PURCHASING and auction and auction.auctionID == auctionID then
+      Bought(auction.quantity, auction.price)
+    end
+
+  elseif event == "PLAYER_MONEY" then
+    -- money leaving is the surest sign an item purchase went through
+    local auction = offer and offer.kind == "item" and offer.auctions[1]
+    if state == Shop.PURCHASING and auction and moneyBefore and moneyBefore - GetMoney() >= auction.price then
+      moneyBefore = nil
+      Bought(auction.quantity, auction.price)
+    end
+
+  elseif event == "AUCTION_HOUSE_SHOW_ERROR" then
+    -- an item someone bought first: move on to its next auction. Other errors (a busy server) aren't taken
+    -- as a failure: on Forever the purchase usually completes a moment later (see Buy.lua).
+    local code = ...
+    if state == Shop.PURCHASING and offer and offer.kind == "item" and SOLD_ERRORS[code] then
+      table.remove(offer.auctions, 1)
+      if #offer.auctions > 0 then
+        SetState(Shop.READY)
+      else
+        Recheck(offer.entry)
+      end
+    end
+  end
+end
+
+events:SetScript("OnEvent", function(...)
+  local ok, err = pcall(OnEvent, ...)
+  if not ok then
+    Log("LUA ERROR %s", tostring(err))
+  end
+end)

@@ -312,6 +312,9 @@ local function Try(guid, last)
     casts[guid] = nil
     VS.Debug("profits: disenchanting %s gave %d kind%s of material (from the %s)", tostring(link), #materials,
       #materials == 1 and "" or "s", cast.materials and "loot window" or "bags")
+    -- every disenchant, bought or not: DisenchantReport checks it against the table. From the bags only the
+    -- materials the table expects are seen, so the loot window's list is the complete one.
+    VS.Fire("DISENCHANTED", itemID, link, materials, cast.materials ~= nil)
     BookDisenchant(itemID, link, materials)
   elseif last then
     casts[guid] = nil

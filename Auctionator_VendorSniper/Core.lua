@@ -22,6 +22,7 @@ local DEFAULTS = {
   merchantPriceTooltip = true, -- tooltips show what a merchant charges, and whether the auction house is cheaper
   professionProfits = true,  -- profit or loss next to each recipe in the profession window
   recipeTooltips = true,     -- trainer and recipe item tooltips show a recipe's profit before it's learned
+  sellRateTooltip = true,    -- item tooltips show how much of what you put up for auction sold
   profitsDays = 30,          -- the days the Profits window shows, picked on the window
 }
 
@@ -33,7 +34,7 @@ function VS.Print(text, ...)
   if select("#", ...) > 0 then
     text = text:format(...)
   end
-  print("|cff33ff99VendorSniper|r: " .. text)
+  print("|cff33ff99Profiteer|r: " .. text)
 end
 
 -- Step-by-step trace, on with /vsnipe debug.
@@ -42,7 +43,7 @@ function VS.Debug(text, ...)
     if select("#", ...) > 0 then
       text = text:format(...)
     end
-    print("|cff888888VendorSniper debug:|r " .. text)
+    print("|cff888888Profiteer debug:|r " .. text)
   end
 end
 
@@ -165,7 +166,7 @@ local function PrintHelp()
   print(("  /vsnipe altde               - Alt+click a bag item to disenchant it, on or off (now %s)")
     :format(VS.GetSetting("altClickDisenchant") and "on" or "off"))
   print("  /vsnipe debug               - turn the step-by-step trace in chat on or off")
-  print("  Key bindings for Buy, Skip and Scan/Stop: Options > Keybindings > Vendor Sniper.")
+  print("  Key bindings for Buy, Skip and Scan/Stop: Options > Keybindings > Profiteer.")
 end
 
 SLASH_VENDORSNIPER1 = "/vsnipe"
@@ -218,6 +219,8 @@ SlashCmdList.VENDORSNIPER = function(input)
     VS.Print("forgot the vendor marks of %d item%s.", count, count == 1 and "" or "s")
   elseif command == "profits" then
     VS.UI.ToggleProfits()
+  elseif command == "shoplog" then
+    VS.Shop.SetLog(rest:lower())
   elseif command == "session" then
     local s = VS.session
     VS.Print("%d purchases, spent %s, worth %s, profit %s", s.purchases, VS.FormatMoney(s.spent),
