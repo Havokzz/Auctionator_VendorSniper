@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.1
+
+- Mat Sniper: improved buying, so you get more of the deals it finds.
+
 ## 2.0.0
 
 - Renamed to Auctionator: Profiteer. The auction house tab and the key binding section are now called Profiteer too. Your settings, history and key bindings carry over.
