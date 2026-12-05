@@ -55,6 +55,8 @@ Lists your recipes by profit: material cost (from the auction house or a vendor,
 
 A shopping list for crafting materials that get listed far below their usual price and sell out within seconds.
 
+![The Mat Sniper tab: a shopping list of materials with a max price each, one ticked for sniping](https://raw.githubusercontent.com/Havokzz/Auctionator_VendorSniper/main/media/screenshots/mat-sniper.png)
+
 - Add items with the search bar: type a name and pick it from the list that appears, or click the bar and Shift+click an item. Set the most you'll pay for each unit in its gold, silver and copper boxes (for example 4 silver for Runecloth), and optionally how many you want in **To buy**. It counts down as you buy, and the item is done at 0. Untick an item to keep it on the list without sniping it: fewer ticked items are each checked more often, which matters when cheap listings sell within seconds.
 - Press **Start sniping**: the add-on searches just the items on your list, over and over, until something is at or below your price. Then one press of the button, or the **Buy** key binding, buys every unit under your price at once. WoW needs a press for each purchase, so it can't buy entirely on its own.
 - The price is checked again before every purchase, so it never pays more than your limit. If some of the cheap ones sell first (12 seen, 10 left), it buys the 10 that are left. Purchases count towards the max spend per session.
