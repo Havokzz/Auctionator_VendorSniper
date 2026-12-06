@@ -621,17 +621,17 @@ function Shop.GetStats()
 end
 
 -- Rough profit of the units with a market value: sold at that value, less the auction house's 5%, minus what
--- they cost; and the margin, that profit as a % of the sale. Nil when none have a market value.
+-- they cost; and the ROI, that profit as a % of what they cost (200 = made twice what was spent, on top of
+-- getting it back). Nil when none have a market value.
 local function Profit(worth, valuedPaid)
   if worth <= 0 then
     return nil
   end
-  local sale = worth * AH_CUT
-  local profit = math.floor(sale - valuedPaid)
-  return profit, profit / sale * 100
+  local profit = math.floor(worth * AH_CUT - valuedPaid)
+  return profit, valuedPaid > 0 and profit / valuedPaid * 100 or nil
 end
 
--- Mat Sniper totals: this session's units, copper spent, rough profit and margin, then the same for every
+-- Mat Sniper totals: this session's units, copper spent, rough profit and ROI, then the same for every
 -- purchase ever. Profit only counts units with a market value (from 2.1): valued is how many.
 function Shop.GetTotals()
   local units, spent, worth, valued, valuedPaid = 0, 0, 0, 0, 0

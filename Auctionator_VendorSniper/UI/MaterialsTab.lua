@@ -530,8 +530,10 @@ function UI.CreateMaterialsTab(parent)
       local text = ("%s |cffffffff%d|r sniped for %s"):format(label, count, VS.FormatMoney(cost))
       if gain then
         local color = gain >= 0 and "|cff40ff40" or "|cffff4040"
-        text = text .. (", %s~%s%s|r profit (%s%d%%|r profit margin)"):format(color, gain < 0 and "-" or "",
-          VS.FormatMoney(math.abs(gain)), color, math.floor(rate + 0.5))
+        text = text .. (", %s~%s%s|r profit"):format(color, gain < 0 and "-" or "", VS.FormatMoney(math.abs(gain)))
+        if rate then
+          text = text .. (" (%s%d%%|r ROI)"):format(color, math.floor(rate + 0.5))
+        end
       end
       return text
     end
@@ -545,8 +547,8 @@ function UI.CreateMaterialsTab(parent)
     GameTooltip:AddLine("Profit: what the mats would sell for at the going rate, less the auction house's 5%,"
       .. " minus what you paid. The going rate is the cheapest price above your max in that check, or"
       .. " Auctionator's price when nothing was listed above it.", 1, 1, 1, true)
-    GameTooltip:AddLine("Profit margin: the profit as a share of that sale. 60% means mats that sell for 1g cost you"
-      .. " 40s.", 1, 1, 1, true)
+    GameTooltip:AddLine("ROI (return on investment): the profit as a % of what you paid. 200% ROI means mats"
+      .. " that cost you 1g would make 2g profit, so 3g once sold.", 1, 1, 1, true)
     if valued < allUnits then
       GameTooltip:AddLine(("Counted from version 2.1: %d of the %d units sniped before that have no market"
         .. " value."):format(allUnits - valued, allUnits), 0.6, 0.6, 0.6, true)
