@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.1.1
+
+- Mat Sniper: the totals line shows ROI instead of profit margin.
+
 ## 2.1.0
 
 - Mat Sniper: a new line shows how much you've sniped this session and all time, with a rough profit and profit margin against the going rate.
