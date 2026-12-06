@@ -348,7 +348,7 @@ function UI.CreateMaterialsTab(parent)
 
   local listArea = CreateFrame("Frame", nil, panel)
   listArea:SetPoint("TOPLEFT", 0, -54)
-  listArea:SetPoint("BOTTOMRIGHT", -4, 50)
+  listArea:SetPoint("BOTTOMRIGHT", -4, 66) -- room for the totals line above the bottom bar
   UI.Background(listArea, 0, 0, 0, 0.3)
   local emptyText = UI.Text(listArea, "GameFontDisable", "CENTER")
   emptyText:SetPoint("CENTER")
@@ -444,7 +444,7 @@ function UI.CreateMaterialsTab(parent)
   listArea:EnableMouseWheel(true)
   listArea:SetScript("OnMouseWheel", function(_, delta)
     local count = #Shop.GetList()
-    offset = math.max(0, math.min(math.max(0, count - ROWS), offset - delta * 3))
+    offset = math.max(0, math.min(math.max(0, count - Visible()), offset - delta * 3))
     Refresh()
   end)
 
@@ -515,7 +515,51 @@ function UI.CreateMaterialsTab(parent)
   status:SetPoint("RIGHT", singles, "LEFT", -12, 0)
   status:SetWordWrap(true)
 
+  -- totals: this session and all time, with what the snipes saved against the going rate
+  local totals = CreateFrame("Frame", nil, panel)
+  totals:SetPoint("BOTTOMLEFT", 8, 46)
+  totals:SetPoint("BOTTOMRIGHT", -12, 46)
+  totals:SetHeight(18)
+  totals:EnableMouse(true) -- for the tooltip
+  local totalsText = UI.Text(totals, "GameFontHighlightSmall")
+  totalsText:SetPoint("LEFT")
+  totalsText:SetPoint("RIGHT")
+  local function UpdateTotals()
+    local units, spent, profit, margin, allUnits, allSpent, allProfit, allMargin = Shop.GetTotals()
+    local function Part(label, count, cost, gain, rate)
+      local text = ("%s |cffffffff%d|r sniped for %s"):format(label, count, VS.FormatMoney(cost))
+      if gain then
+        local color = gain >= 0 and "|cff40ff40" or "|cffff4040"
+        text = text .. (", %s~%s%s|r profit (%s%d%%|r profit margin)"):format(color, gain < 0 and "-" or "",
+          VS.FormatMoney(math.abs(gain)), color, math.floor(rate + 0.5))
+      end
+      return text
+    end
+    totalsText:SetText("|cffffd100" .. Part("This session:", units, spent, profit, margin) .. "      "
+      .. Part("All time:", allUnits, allSpent, allProfit, allMargin) .. "|r")
+  end
+  totals:SetScript("OnEnter", function(self)
+    local _, _, _, _, allUnits, _, allProfit, _, valued = Shop.GetTotals()
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:SetText("Mat Sniper totals")
+    GameTooltip:AddLine("Profit: what the mats would sell for at the going rate, less the auction house's 5%,"
+      .. " minus what you paid. The going rate is the cheapest price above your max in that check, or"
+      .. " Auctionator's price when nothing was listed above it.", 1, 1, 1, true)
+    GameTooltip:AddLine("Profit margin: the profit as a share of that sale. 60% means mats that sell for 1g cost you"
+      .. " 40s.", 1, 1, 1, true)
+    if valued < allUnits then
+      GameTooltip:AddLine(("Counted from version 2.1: %d of the %d units sniped before that have no market"
+        .. " value."):format(allUnits - valued, allUnits), 0.6, 0.6, 0.6, true)
+    end
+    if allProfit then
+      GameTooltip:AddLine("An estimate: you only profit once you use or sell them.", 0.6, 0.6, 0.6, true)
+    end
+    GameTooltip:Show()
+  end)
+  totals:SetScript("OnLeave", GameTooltip_Hide)
+
   local function UpdateButton()
+    UpdateTotals()
     singles:SetChecked(Shop.ProbeOn())
     local state, itemID, units, price = Shop.GetStep()
     local wanted, rounds, bought = Shop.GetStats()
@@ -559,13 +603,20 @@ function UI.CreateMaterialsTab(parent)
     end
   end
 
+  -- rows that fit the list area (at most ROWS): the window's height decides
+  local function Visible()
+    local height = listArea:GetHeight() or 0
+    return height > 0 and math.min(ROWS, math.floor(height / ROW_HEIGHT)) or ROWS
+  end
+
   function Refresh()
     local list = Shop.GetList()
-    offset = math.max(0, math.min(offset, math.max(0, #list - ROWS)))
+    local visible = Visible()
+    offset = math.max(0, math.min(offset, math.max(0, #list - visible)))
     emptyText:SetShown(#list == 0)
     for i, row in ipairs(rows) do
       local index = offset + i
-      local entry = list[index]
+      local entry = i <= visible and list[index] or nil
       row.index, row.entry = entry and index or nil, entry
       if entry then
         local _, link, _, _, _, _, _, _, _, icon = C_Item.GetItemInfo(entry.itemID)

@@ -23,8 +23,10 @@ local _, VS = ...
 -- The purchase call is the first thing a press does: Forever blocks purchases that come after other work
 -- (see Buy.lua). Purchases count towards the session's max spend, like Vendor Deals.
 --
--- Also saved: VendorSniperDB.shopBought[itemID] = { units, spent, last }: every Mat Sniper purchase added up, for
--- the tooltip's "Sniped" line.
+-- Also saved: VendorSniperDB.shopBought[itemID] = { units, spent, last, valued, valuedPaid, worth }: every
+-- Mat Sniper purchase added up, for the tooltip's "Sniped" line and the tab's totals. valued, valuedPaid,
+-- worth: the units bought with a market value (recorded from 2.1), what they cost, and that market value
+-- (see Bought). (Test builds saved "saved" = worth - paid instead of worth: read as such.)
 -- Saved: VendorSniperDB.shopList = { { itemID, maxPrice (copper per unit, nil = not set), toBuy (nil = no
 -- limit; 0 = done), off (true = unticked: kept on the list, not sniped) } }. Also finds items by name for
 -- the tab's search bar (an auction house browse search).
@@ -150,6 +152,12 @@ local autoQuoting = false -- the current quote was asked for without a press
 local moneyBefore
 local results = {}    -- itemID -> what the last search found: { units, cost, cheapest, at } or { none = true }
 local bought = 0      -- units bought this session
+local sessionSpent, sessionWorth, sessionValuedPaid = 0, 0, 0
+local AH_CUT = 0.95 -- the rough profit: the mats sold at market on the auction house, which keeps 5%
+-- itemID -> the cheapest price per unit above the item's max in its latest search: the going rate once the
+-- cheap units are gone, which is what a snipe saves against (Auctionator's price is no good here: the
+-- searches while sniping feed it the snipe prices themselves). Session only.
+local market = {}
 local nameSearch      -- callback waiting for a browse search's results
 
 -- The list ---------------------------------------------------------------------------------------
@@ -409,6 +417,7 @@ local function ReadCommodity(entry)
   if skipped > 0 then
     Log("skipped %d phantom listing%s of item %d", skipped, skipped == 1 and "" or "s", itemID)
   end
+  market[itemID] = nextPrice or market[itemID]
   results[itemID] = { units = quantity, cost = cost, cheapest = cheapest, at = time() }
   entry.commodity = true -- probes only ask about commodities (session only: not saved)
   if quantity > 0 then
@@ -475,6 +484,7 @@ end
 local function ReadItems(entry, itemKey)
   local budget = Budget()
   local auctions, quantity, cost, cheapest = {}, 0, 0, nil
+  local above -- the cheapest price per unit above the max (market)
   for index = 1, C_AuctionHouse.GetNumItemSearchResults(itemKey) do
     local row = C_AuctionHouse.GetItemSearchResultInfo(itemKey, index)
     if row and row.buyoutAmount and not row.containsOwnerItem then
@@ -482,6 +492,8 @@ local function ReadItems(entry, itemKey)
       cheapest = math.min(cheapest or each, each)
       if each <= entry.maxPrice then
         auctions[#auctions + 1] = { auctionID = row.auctionID, price = row.buyoutAmount, quantity = row.quantity }
+      else
+        above = math.min(above or each, each)
       end
     end
   end
@@ -495,6 +507,7 @@ local function ReadItems(entry, itemKey)
       quantity, cost = quantity + auction.quantity, cost + auction.price
     end
   end
+  market[entry.itemID] = above and math.floor(above) or market[entry.itemID]
   results[entry.itemID] = { units = quantity, cost = cost, cheapest = cheapest and math.floor(cheapest), at = time() }
   if #kept > 0 then
     return { entry = entry, kind = "item", auctions = kept }
@@ -537,7 +550,19 @@ local function Bought(quantity, paid)
   VendorSniperDB.shopBought = VendorSniperDB.shopBought or {}
   local total = VendorSniperDB.shopBought[entry.itemID] or { units = 0, spent = 0 }
   total.units, total.spent, total.last = total.units + quantity, total.spent + paid, time()
+  -- market value: the going rate above the max (market), or Auctionator's price when nothing was listed
+  -- above it
+  local each = market[entry.itemID] or VS.Prices.Auction(entry.itemID)
+  if each then
+    local worth = math.floor(each * quantity)
+    total.worth = (total.worth or ((total.valuedPaid or 0) + (total.saved or 0))) + worth
+    total.saved = nil
+    total.valued, total.valuedPaid = (total.valued or 0) + quantity, (total.valuedPaid or 0) + paid
+    sessionWorth, sessionValuedPaid = sessionWorth + worth, sessionValuedPaid + paid
+  end
   VendorSniperDB.shopBought[entry.itemID] = total
+  sessionSpent = sessionSpent + paid
+  Log("market value %s each", tostring(each))
   if entry.toBuy then
     entry.toBuy = math.max(0, entry.toBuy - quantity)
   end
@@ -593,6 +618,31 @@ function Shop.GetStats()
     end
   end
   return wanted, rounds, bought
+end
+
+-- Rough profit of the units with a market value: sold at that value, less the auction house's 5%, minus what
+-- they cost; and the margin, that profit as a % of the sale. Nil when none have a market value.
+local function Profit(worth, valuedPaid)
+  if worth <= 0 then
+    return nil
+  end
+  local sale = worth * AH_CUT
+  local profit = math.floor(sale - valuedPaid)
+  return profit, profit / sale * 100
+end
+
+-- Mat Sniper totals: this session's units, copper spent, rough profit and margin, then the same for every
+-- purchase ever. Profit only counts units with a market value (from 2.1): valued is how many.
+function Shop.GetTotals()
+  local units, spent, worth, valued, valuedPaid = 0, 0, 0, 0, 0
+  for _, total in pairs(VendorSniperDB.shopBought or {}) do
+    units, spent = units + total.units, spent + total.spent
+    worth = worth + (total.worth or ((total.valuedPaid or 0) + (total.saved or 0)))
+    valued, valuedPaid = valued + (total.valued or 0), valuedPaid + (total.valuedPaid or 0)
+  end
+  local profit, margin = Profit(sessionWorth, sessionValuedPaid)
+  local allProfit, allMargin = Profit(worth, valuedPaid)
+  return bought, sessionSpent, profit, margin, units, spent, allProfit, allMargin, valued
 end
 
 function Shop.IsSniping()
