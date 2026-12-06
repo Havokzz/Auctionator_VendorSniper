@@ -92,6 +92,21 @@ local function AddMerchantPriceLine(tooltip, link)
   end
 end
 
+-- On the Mat Sniper tab: how many of the item it has bought so far, and their average price (Shop.lua).
+local function AddSnipedLine(tooltip, link)
+  if not (VS.UI.IsSniperTabShown and VS.UI.IsSniperTabShown() and VendorSniperDB.sniperView == "materials") then
+    return
+  end
+  local itemID = C_Item.GetItemInfoInstant(link)
+  local units, spent = VS.Shop.GetSniped(itemID)
+  if not units then
+    return
+  end
+  tooltip:AddDoubleLine(("Sniped %d"):format(units), WHITE_FONT_COLOR:WrapTextInColorCode(
+    ("avg %s"):format(GetMoneyString(math.floor(spent / units + 0.5), true))), LABEL_COLOR.r, LABEL_COLOR.g,
+    LABEL_COLOR.b)
+end
+
 -- How much of the item you put up for auction sold, from the auction house's mail (Sales.lua).
 local function AddSellRateLine(tooltip, link)
   if VS.GetSetting("sellRateTooltip") == false then
@@ -253,7 +268,7 @@ local function OnAuctionatorTooltip(tooltip, link)
   if not link or not tooltip or tooltip:IsForbidden() or not tooltip.AddDoubleLine then
     return
   end
-  for _, add in ipairs({ AddMerchantPriceLine, AddSellRateLine, AddRecipeItemLines }) do
+  for _, add in ipairs({ AddMerchantPriceLine, AddSnipedLine, AddSellRateLine, AddRecipeItemLines }) do
     local ok, err = pcall(add, tooltip, link)
     if not ok then
       VS.Debug("tooltip error: %s", tostring(err))
@@ -322,6 +337,10 @@ local function OnItemTooltip(tooltip, data)
     local shown = ShownByAuctionator(tooltip, link)
     if not shown then
       ok, err = pcall(AddMerchantPriceLine, tooltip, link)
+      if not ok then
+        VS.Debug("tooltip error: %s", tostring(err))
+      end
+      ok, err = pcall(AddSnipedLine, tooltip, link)
       if not ok then
         VS.Debug("tooltip error: %s", tostring(err))
       end

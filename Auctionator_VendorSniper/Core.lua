@@ -221,6 +221,8 @@ SlashCmdList.VENDORSNIPER = function(input)
     VS.UI.ToggleProfits()
   elseif command == "shoplog" then
     VS.Shop.SetLog(rest:lower())
+  elseif command == "probe" then
+    VS.Shop.SetProbe(rest:lower())
   elseif command == "session" then
     local s = VS.session
     VS.Print("%d purchases, spent %s, worth %s, profit %s", s.purchases, VS.FormatMoney(s.spent),

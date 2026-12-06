@@ -9,7 +9,6 @@ local UI = VS.UI
 local Shop = VS.Shop
 
 local ROWS = 14
-local CHECK_SECONDS = 1.2     -- about how long one item's check takes (test logs), for the status line
 local SEARCH_DELAY = 0.4      -- seconds after the last key before the search bar searches by itself
 local SEARCH_MIN_LETTERS = 3
 local ROW_HEIGHT = 22
@@ -298,9 +297,41 @@ function UI.CreateMaterialsTab(parent)
     end)
   end
 
+  -- Keybinds: opens the game's key bindings (the Profiteer section has Buy, which does each step here);
+  -- the tooltip shows what's bound now
+  local keybinds = UI.Button(panel, "Keybinds", 90, 22)
+  keybinds:SetPoint("TOPRIGHT", -8, -7)
+  keybinds:SetScript("OnClick", function()
+    if InCombatLockdown() then
+      VS.Print("the key bindings can't open during combat.")
+      return
+    end
+    if Settings and Settings.OpenToCategory and Settings.KEYBINDINGS_CATEGORY_ID then
+      Settings.OpenToCategory(Settings.KEYBINDINGS_CATEGORY_ID)
+      VS.Print("scroll down to the Profiteer section. \"Buy the current deal\" is the key that snipes here.")
+    else
+      VS.Print("open Options > Keybindings and find the Profiteer section.")
+    end
+  end)
+  keybinds:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
+    GameTooltip:SetText("Key bindings")
+    local function Key(action)
+      local key = GetBindingKey(action)
+      return key and (GetBindingText and GetBindingText(key) or key) or "|cff808080not set|r"
+    end
+    GameTooltip:AddDoubleLine("Buy (each step here)", Key("VENDORSNIPER_BUY"), 1, 0.82, 0, 1, 1, 1)
+    GameTooltip:AddDoubleLine("Stop sniping", Key("VENDORSNIPER_SKIP"), 1, 0.82, 0, 1, 1, 1)
+    GameTooltip:AddLine("Click to change them (Options > Keybindings > Profiteer).", 0.6, 0.8, 1, true)
+    GameTooltip:Show()
+  end)
+  keybinds:SetScript("OnLeave", function()
+    GameTooltip:Hide()
+  end)
+
   local help = UI.Text(panel, "GameFontHighlightSmall")
   help:SetPoint("LEFT", search, "RIGHT", 16, 0)
-  help:SetPoint("RIGHT", panel, "RIGHT", -12, 0)
+  help:SetPoint("RIGHT", keybinds, "LEFT", -10, 0)
   help:SetWordWrap(true)
   help:SetText("Start sniping: your list is checked over and over. When something is under your price, press"
     .. " the button (or the Buy key) to buy it.")
@@ -418,8 +449,24 @@ function UI.CreateMaterialsTab(parent)
   end)
 
   -- bottom bar --------------------------------------------------------------------------------------
-  local button = UI.Button(panel, "", 400, 32)
+  local button = UI.Button(panel, "", 340, 32)
   button:SetPoint("BOTTOMLEFT", 4, 10)
+  -- a slow gold pulse over the button while sniping: something visibly happening, without busy text
+  local glow = button:CreateTexture(nil, "OVERLAY")
+  glow:SetPoint("TOPLEFT", 4, -4)
+  glow:SetPoint("BOTTOMRIGHT", -4, 4)
+  glow:SetColorTexture(1, 0.82, 0, 0.18)
+  glow:SetAlpha(0)
+  local pulse = glow:CreateAnimationGroup()
+  pulse:SetLooping("BOUNCE")
+  local fade = pulse:CreateAnimation("Alpha")
+  fade:SetFromAlpha(0)
+  fade:SetToAlpha(1)
+  fade:SetDuration(0.9)
+  fade:SetSmoothing("IN_OUT")
+  pulse:SetScript("OnStop", function()
+    glow:SetAlpha(0)
+  end)
   -- down asks for the quote, up confirms it if it's back: one click can buy (see Shop.Release)
   button:SetScript("OnMouseDown", function(self, mouseButton)
     if mouseButton == "LeftButton" and self:IsEnabled() then
@@ -436,27 +483,57 @@ function UI.CreateMaterialsTab(parent)
   stop:SetScript("OnClick", function()
     Shop.Stop()
   end)
+  -- 1-unit price asks on presses while sniping (Shop.lua): a switch, to compare runs with and without them
+  local singles = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
+  singles:SetSize(24, 24)
+  local singlesLabel = UI.Text(panel, "GameFontHighlightSmall")
+  singlesLabel:SetText("Grab single units\n(experimental)") -- two lines: more room for the status text
+  singlesLabel:SetJustifyH("LEFT")
+  singlesLabel:SetWordWrap(true) -- UI.Text turns it off, which cuts the second line to "..."
+  singlesLabel:SetPoint("RIGHT", panel, "BOTTOMRIGHT", -12, 26) -- level with the button's middle
+  singles:SetPoint("RIGHT", singlesLabel, "LEFT", -2, 0)
+  singles:SetScript("OnShow", function(self)
+    self:SetChecked(Shop.ProbeOn())
+  end)
+  singles:SetScript("OnClick", function(self)
+    Shop.SetProbe(self:GetChecked() and "on" or "off", true)
+  end)
+  singles:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:SetText("Grab single units (experimental)")
+    GameTooltip:AddLine("While sniping, each press also asks the price of the cheapest single unit of a ticked"
+      .. " item. When it's at or below your price, the button turns into Buy for that one unit.", 1, 1, 1, true)
+    GameTooltip:AddLine("Try it if you keep missing deals: it can catch a cheap single listing between checks.",
+      1, 1, 1, true)
+    GameTooltip:AddLine("Usually buys less overall: checks run about half as often while it's on, and big"
+      .. " batches are found later.", 1, 0.82, 0, true)
+    GameTooltip:Show()
+  end)
+  singles:SetScript("OnLeave", GameTooltip_Hide)
   local status = UI.Text(panel, "GameFontHighlightSmall")
   status:SetPoint("LEFT", stop, "RIGHT", 12, 0)
-  status:SetPoint("RIGHT", panel, "RIGHT", -12, 0)
+  status:SetPoint("RIGHT", singles, "LEFT", -12, 0)
   status:SetWordWrap(true)
 
   local function UpdateButton()
+    singles:SetChecked(Shop.ProbeOn())
     local state, itemID, units, price = Shop.GetStep()
     local wanted, rounds, bought = Shop.GetStats()
     local text, enabled = "", false
     if state == Shop.IDLE then
       text, enabled = ("Start sniping (%d item%s)"):format(wanted, wanted == 1 and "" or "s"), wanted > 0
     elseif state == Shop.WATCHING then
-      -- steady text: naming each item as it was searched changed it every second, which was distracting.
-      -- The round count in the status line shows it's still working.
-      text = ("Sniping %d item%s..."):format(wanted, wanted == 1 and "" or "s")
+      -- no item names (they changed every second), but a count that goes up with each round of checks, and
+      -- the button's slow pulse, so it's plain it's still looking
+      text = rounds > 0 and ("Sniping... %d check%s, nothing at your price yet"):format(rounds,
+        rounds == 1 and "" or "s") or ("Sniping %d item%s..."):format(wanted, wanted == 1 and "" or "s")
     elseif state == Shop.READY then
       text = ("Buy %d %s for %s"):format(units, ItemName(itemID), VS.FormatMoney(price))
       enabled = true
     elseif state == Shop.QUOTING then
-      -- kept enabled, so letting go of the mouse button still reaches it (and confirms)
-      text, enabled = "Getting the price... (keep holding)", true
+      -- kept enabled, so letting go of the mouse button still reaches it (and confirms, if the price is back;
+      -- holding is an optional shortcut, so the text doesn't ask for it)
+      text, enabled = "Getting the price...", true
     elseif state == Shop.CONFIRM then
       text, enabled = ("Confirm: %d %s for %s"):format(units, ItemName(itemID), VS.FormatMoney(price)), true
     elseif state == Shop.PURCHASING then
@@ -464,10 +541,17 @@ function UI.CreateMaterialsTab(parent)
     end
     button:SetText(text)
     button:SetEnabled(enabled)
+    if state == Shop.WATCHING then
+      if not pulse:IsPlaying() then
+        pulse:Play()
+      end
+    elseif pulse:IsPlaying() then
+      pulse:Stop()
+    end
     stop:SetEnabled(state ~= Shop.IDLE and state ~= Shop.PURCHASING)
     -- how often each ticked item gets looked at: one search (with its fresh answer) and the pause, per item
     local every = wanted > 0 and ("%d sniped, each checked about every %.1fs"):format(wanted,
-      wanted * CHECK_SECONDS) or "Tick an item to snipe it"
+      wanted * Shop.CHECK_SECONDS) or "Tick an item to snipe it"
     if state == Shop.IDLE then
       status:SetText(every .. (bought > 0 and (". Bought %d this session"):format(bought) or ""))
     else
