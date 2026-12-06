@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.1.0
+
+- Mat Sniper: a new line shows how much you've sniped this session and all time, with a rough profit and profit margin against the going rate.
+- Mat Sniper: a Keybinds button takes you to the key bindings, and its tooltip shows your Buy and Stop keys.
+- Mat Sniper: while sniping, the button pulses and counts its checks, so you can see it's working.
+- Mat Sniper: item tooltips show how many you've sniped and the average price you paid.
+- Mat Sniper: new experimental option, Grab single units. Off by default; try it if you keep missing deals.
+
 ## 2.0.1
 
 - Mat Sniper: improved buying, so you get more of the deals it finds.
