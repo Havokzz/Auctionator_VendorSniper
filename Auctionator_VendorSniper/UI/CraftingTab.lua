@@ -70,7 +70,9 @@ local function ShowRowTooltip(row)
   GameTooltip:AddLine(("Reagents for one craft (%s):"):format(Money(data.cost)), 1, 0.82, 0)
   for _, reagent in ipairs(data.reagents) do
     local name = C_Item.GetItemInfo(reagent.itemID) or ("item " .. reagent.itemID)
-    local price = reagent.price and ("%s (%s)"):format(VS.FormatMoney(reagent.price * reagent.quantity), reagent.source)
+    -- a vendor price says which character pays it (merchants charge each one differently)
+    local source = reagent.buyer and ("vendor, %s"):format(VS.Prices.CharacterName(reagent.buyer)) or reagent.source
+    local price = reagent.price and ("%s (%s)"):format(VS.FormatMoney(reagent.price * reagent.quantity), source)
       or (RED .. "no price|r")
     GameTooltip:AddDoubleLine(("   %dx %s"):format(reagent.quantity, name), price, 1, 1, 1, 1, 1, 1)
   end

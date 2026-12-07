@@ -67,16 +67,71 @@ function Prices.AgeDays(itemID)
   return CallAPI("GetAuctionAgeByItemID", itemID)
 end
 
--- What a vendor charges for the item (Auctionator records it at merchants), or nil.
+-- Merchant prices per character. A merchant charges each character differently (reputation discounts), and
+-- Auctionator keeps one vendor price per item, from whichever character saw it last. So every character
+-- records what merchants charge it: VendorSniperDB.vendorPrices[itemID]["Name-Realm"] = copper per unit
+-- (gold-priced items only), updated whenever a merchant window is open.
+local function RecordMerchant()
+  local key = VS.Recipes.CharacterKey()
+  VendorSniperDB.vendorPrices = VendorSniperDB.vendorPrices or {}
+  local prices = VendorSniperDB.vendorPrices
+  for index = 1, GetMerchantNumItems() do
+    local itemID = GetMerchantItemID(index)
+    local price, stack, extended
+    local info = C_MerchantFrame and C_MerchantFrame.GetItemInfo and C_MerchantFrame.GetItemInfo(index)
+    if info then
+      price, stack, extended = info.price, info.stackCount, info.hasExtendedCost
+    else
+      local _
+      _, _, price, stack, _, _, _, extended = GetMerchantItemInfo(index)
+    end
+    if itemID and price and price > 0 and not extended then
+      prices[itemID] = prices[itemID] or {}
+      prices[itemID][key] = math.floor(price / math.max(1, stack or 1) + 0.5)
+    end
+  end
+end
+
+local merchantEvents = CreateFrame("Frame")
+merchantEvents:RegisterEvent("MERCHANT_SHOW")
+VS.SafeRegister(merchantEvents, "MERCHANT_UPDATE")
+merchantEvents:SetScript("OnEvent", function()
+  if VendorSniperDB then
+    pcall(RecordMerchant)
+  end
+end)
+
+-- What a merchant charges for the item: the cheapest of your characters' prices, and that character
+-- ("Name-Realm"); before any of them has seen it at a merchant, Auctionator's vendor price (no character).
+-- Nil when neither knows.
 function Prices.VendorBuy(itemID)
+  local known = VendorSniperDB and VendorSniperDB.vendorPrices and VendorSniperDB.vendorPrices[itemID]
+  if known then
+    local best, who
+    for key, price in pairs(known) do
+      if not best or price < best then
+        best, who = price, key
+      end
+    end
+    if best then
+      return best, who
+    end
+  end
   return CallAPI("GetVendorPriceByItemID", itemID)
 end
 
--- The cheapest way to get one unit: auction house or a vendor. price, source ("AH" or "vendor"), or nil.
+-- The character name of a "Name-Realm" key, for display.
+function Prices.CharacterName(key)
+  return key and key:match("^[^-]+") or nil
+end
+
+-- The cheapest way to get one unit: auction house or a vendor. price, source ("AH" or "vendor"), and for a
+-- vendor the character who pays that price (or nil); or nil.
 function Prices.Cheapest(itemID)
-  local auction, vendor = Prices.Auction(itemID), Prices.VendorBuy(itemID)
+  local auction = Prices.Auction(itemID)
+  local vendor, who = Prices.VendorBuy(itemID)
   if vendor and vendor > 0 and (not auction or vendor <= auction) then
-    return vendor, "vendor"
+    return vendor, "vendor", who
   end
   if auction and auction > 0 then
     return auction, "AH"

@@ -75,18 +75,33 @@ local function AddMerchantPriceLine(tooltip, link)
     return
   end
   local itemID = C_Item.GetItemInfoInstant(link)
-  local merchant = itemID and VS.Prices.VendorBuy(itemID)
+  local merchant, who
+  if itemID then
+    merchant, who = VS.Prices.VendorBuy(itemID)
+  end
   if not merchant or merchant <= 0 then
     return
   end
+  -- the cheapest of your characters' prices: say whose, when more than one has seen it
+  local known = VendorSniperDB.vendorPrices and VendorSniperDB.vendorPrices[itemID]
+  local several = false
+  if known then
+    local count = 0
+    for _ in pairs(known) do
+      count = count + 1
+    end
+    several = count > 1
+  end
+  local whose = who and several and (" (%s)"):format(VS.Prices.CharacterName(who)) or ""
   local auction = VS.Prices.Auction(itemID)
   if auction and auction < merchant then
-    tooltip:AddDoubleLine("Merchant price", WHITE_FONT_COLOR:WrapTextInColorCode(GetMoneyString(merchant, true)),
-      LABEL_COLOR.r, LABEL_COLOR.g, LABEL_COLOR.b)
+    tooltip:AddDoubleLine("Merchant price" .. whose,
+      WHITE_FONT_COLOR:WrapTextInColorCode(GetMoneyString(merchant, true)), LABEL_COLOR.r, LABEL_COLOR.g,
+      LABEL_COLOR.b)
     tooltip:AddDoubleLine("   Cheaper on the auction house", GetMoneyString(auction, true),
       DETAIL.r, DETAIL.g, DETAIL.b, DETAIL.r, DETAIL.g, DETAIL.b)
   else
-    tooltip:AddDoubleLine("Merchant price (cheapest)",
+    tooltip:AddDoubleLine("Merchant price (cheapest)" .. whose,
       WHITE_FONT_COLOR:WrapTextInColorCode(GetMoneyString(merchant, true)), LABEL_COLOR.r, LABEL_COLOR.g,
       LABEL_COLOR.b)
   end

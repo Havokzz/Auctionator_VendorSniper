@@ -526,18 +526,23 @@ function UI.CreateMaterialsTab(parent)
   totalsText:SetPoint("RIGHT")
   local function UpdateTotals()
     local units, spent, profit, margin, allUnits, allSpent, allProfit, allMargin = Shop.GetTotals()
+    -- kept short to fit on one line: copper is dropped from amounts of 1g or more (the tooltip has the details)
+    local function Money(copper)
+      copper = math.abs(copper)
+      return VS.FormatMoney(copper >= 10000 and math.floor(copper / 100) * 100 or copper)
+    end
     local function Part(label, count, cost, gain, rate)
-      local text = ("%s |cffffffff%d|r sniped for %s"):format(label, count, VS.FormatMoney(cost))
+      local text = ("%s |cffffffff%d|r for %s"):format(label, count, Money(cost))
       if gain then
         local color = gain >= 0 and "|cff40ff40" or "|cffff4040"
-        text = text .. (", %s~%s%s|r profit"):format(color, gain < 0 and "-" or "", VS.FormatMoney(math.abs(gain)))
+        text = text .. (", %s%s%s|r profit"):format(color, gain < 0 and "-" or "", Money(gain))
         if rate then
           text = text .. (" (%s%d%%|r ROI)"):format(color, math.floor(rate + 0.5))
         end
       end
       return text
     end
-    totalsText:SetText("|cffffd100" .. Part("This session:", units, spent, profit, margin) .. "      "
+    totalsText:SetText("|cffffd100" .. Part("Session:", units, spent, profit, margin) .. "    "
       .. Part("All time:", allUnits, allSpent, allProfit, allMargin) .. "|r")
   end
   totals:SetScript("OnEnter", function(self)

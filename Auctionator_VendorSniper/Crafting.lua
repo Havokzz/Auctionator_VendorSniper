@@ -77,15 +77,16 @@ end
 
 -- Cost, sale value and profit of one recipe: { recipeID, profession, name, icon, output, link, made, cost,
 -- unpriced, revenue, listed, via, profit, age, craftable, sellRate, sold, ended,
--- reagents = { {itemID, quantity, price, source} } }.
+-- reagents = { {itemID, quantity, price, source, buyer} } } (buyer: the character a vendor price is for).
 -- listed is what everything one craft makes sells for on the auction house before the 5% cut (nil when
 -- it's sold to a vendor).
 -- profit is nil when a price is missing.
 function Crafting.Evaluate(recipeID, recipe, professionName)
   local cost, unpriced, reagents = 0, 0, {}
   for _, reagent in ipairs(recipe.reagents) do
-    local price, source = VS.Prices.Cheapest(reagent.itemID)
-    reagents[#reagents + 1] = { itemID = reagent.itemID, quantity = reagent.quantity, price = price, source = source }
+    local price, source, buyer = VS.Prices.Cheapest(reagent.itemID)
+    reagents[#reagents + 1] = { itemID = reagent.itemID, quantity = reagent.quantity, price = price, source = source,
+      buyer = buyer }
     if price then
       cost = cost + price * reagent.quantity
     else

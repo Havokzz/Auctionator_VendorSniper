@@ -54,8 +54,14 @@ local function Log(text, ...)
       idlePresses, idleReleases = 0, 0
     end
     log[#log + 1] = ("%s %.3f %s"):format(date("%H:%M:%S"), GetTime(), text)
-    if #log > LOG_MAX then
-      table.remove(log, 1)
+    -- trimmed in batches: one call can add two lines, so removing one per call let it grow past the cap
+    -- (81,000 lines in a test), and shifting a long list on every line is slow
+    if #log > LOG_MAX + 1000 then
+      local kept = {}
+      for i = #log - LOG_MAX + 1, #log do
+        kept[#kept + 1] = log[i]
+      end
+      VendorSniperDB.shopLog = kept
     end
   end
 end
@@ -375,6 +381,13 @@ local function Recheck(entry)
   Watch(0)
 end
 
+-- The first ask for a batch: 80% of the units a search showed (4 or more), cheapest first. Other buyers take
+-- some within the second before the quote: in the test logs 43% of batches were all gone by the first quote,
+-- and of the rest, asking for every unit passed the quote least often. Replayed over 610 batches, the
+-- quotes asking 80% would have passed for 28% more units than asking for all (the curve is flat from 60%
+-- to 90%, and falls off fast below 50%). Whatever's left is bought after it (Bought searches again).
+local FIRST_ASK, FIRST_ASK_FROM = 0.8, 4
+
 -- Units of a commodity under the entry's price, cheapest first, within To buy and the budget.
 local function ReadCommodity(entry)
   local itemID = entry.itemID
@@ -421,8 +434,22 @@ local function ReadCommodity(entry)
   results[itemID] = { units = quantity, cost = cost, cheapest = cheapest, at = time() }
   entry.commodity = true -- probes only ask about commodities (session only: not saved)
   if quantity > 0 then
-    return { entry = entry, kind = "commodity", quantity = quantity, cost = cost, listings = listings,
+    local found = { entry = entry, kind = "commodity", quantity = quantity, cost = cost, listings = listings,
       rows = rows, tiers = tiers, nextPrice = nextPrice }
+    if quantity >= FIRST_ASK_FROM then
+      local want = math.ceil(quantity * FIRST_ASK)
+      local asked, asking = 0, 0
+      for _, tier in ipairs(tiers) do
+        local units = math.min(tier.units, want - asked)
+        if units <= 0 then
+          break
+        end
+        asked, asking = asked + units, asking + units * tier.price
+      end
+      found.quantity, found.cost = asked, asking
+      Log("first ask: %d of the %d seen", asked, quantity)
+    end
+    return found
   end
 end
 
@@ -439,6 +466,9 @@ local function Phantoms(failed)
       phantoms[itemID][key] = nil
     end
   end
+  -- only briefly: the same price and amount often comes back as a new listing (lures: single units posted
+  -- over and over at one price, which test logs show being bought between failures), so it isn't skipped
+  -- for longer when it fails again
   for _, key in ipairs(failed.rows) do
     phantoms[itemID][key] = now + PHANTOM_TIME
   end
