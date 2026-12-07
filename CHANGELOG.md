@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.2.0
+
+- Mat Sniper: improved buying of large batches.
+- Merchant prices are now remembered per character, since reputation discounts differ. Crafting costs and tooltips use the cheapest, and say which character gets that price.
+- Mat Sniper: the totals line is shorter, so it fits on one line.
+
 ## 2.1.1
 
 - Mat Sniper: the totals line shows ROI instead of profit margin.
