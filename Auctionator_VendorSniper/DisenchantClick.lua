@@ -1,6 +1,7 @@
 local _, VS = ...
 
--- Alt+click a bag item to disenchant it.
+-- Alt+click a bag item to disenchant it, and on a mage, an untranslated scroll to decipher it (Forever's
+-- Comprehend Scroll spell, from the mage's Comprehension skill).
 --
 -- Addon code can't cast Disenchant by itself: it needs a real click on a secure button. So while Alt is held
 -- over a bag item that can be disenchanted, an invisible secure button is laid over that bag slot. Clicking
@@ -15,10 +16,12 @@ VS.DisenchantClick = {}
 local DisenchantClick = VS.DisenchantClick
 
 local DISENCHANT = 13262 -- spell ID
+local COMPREHEND_ID = 1296017 -- Forever's Comprehend Scroll (from the game, on a mage)
+local COMPREHEND = "Comprehend Scroll" -- its name: the fallback should the ID ever change
 local HINT_COLOR = { 0.64, 0.4, 1 }
 
 local button = CreateFrame("Button", "VendorSniperDisenchantButton", UIParent, "SecureActionButtonTemplate")
-local armed -- { bag, slot } while the button sits over a bag slot
+local armed -- { bag, slot, spell, verb } while the button sits over a bag slot
 local showingTooltip = false
 local clickedAt = 0 -- GetTime() of the last click, to explain a blocked action right after it
 local lastTrace -- the last "no hint" reason traced
@@ -43,17 +46,54 @@ end
 
 DisenchantClick.KnowsDisenchant = KnowsDisenchant
 
--- True when Disenchant can't start right now, so a click must do nothing.
-local function Busy()
+-- Comprehend Scroll's spell ID when this character is a mage who knows it, else nil. By its ID, else by
+-- name (which only finds spells in the spellbook, which is what's wanted).
+local function ComprehendSpell()
+  if UnitClassBase("player") ~= "MAGE" then
+    return nil
+  end
+  if IsPlayerSpell and IsPlayerSpell(COMPREHEND_ID) then
+    return COMPREHEND_ID
+  end
+  local id
+  if C_Spell and C_Spell.GetSpellInfo then
+    local info = C_Spell.GetSpellInfo(COMPREHEND)
+    id = info and info.spellID
+  elseif GetSpellInfo then
+    id = select(7, GetSpellInfo(COMPREHEND))
+  end
+  if id and (not IsPlayerSpell or IsPlayerSpell(id)) then
+    return id
+  end
+end
+
+-- True when the item's tooltip says it's a scroll to decipher with Comprehension ("A Mage can decipher this
+-- with their Comprehension skill.", "Requires Comprehension (50)"). Reads GameTooltip's lines.
+local function IsScroll(tooltip)
+  if tooltip ~= GameTooltip then
+    return false
+  end
+  for i = 2, tooltip:NumLines() do
+    local line = _G["GameTooltipTextLeft" .. i]
+    local text = line and line:GetText()
+    if text and text:find("Comprehension", 1, true) then
+      return true
+    end
+  end
+  return false
+end
+
+-- True when the spell can't start right now, so a click must do nothing.
+local function Busy(spell)
   if UnitCastingInfo("player") or UnitChannelInfo("player") or SpellIsTargeting() then
     return true
   end
   local start, duration
   if C_Spell and C_Spell.GetSpellCooldown then
-    local info = C_Spell.GetSpellCooldown(DISENCHANT)
+    local info = C_Spell.GetSpellCooldown(spell or DISENCHANT)
     start, duration = info and info.startTime, info and info.duration
   elseif GetSpellCooldown then
-    start, duration = GetSpellCooldown(DISENCHANT)
+    start, duration = GetSpellCooldown(spell or DISENCHANT)
   end
   return (start or 0) > 0 and (duration or 0) > 0
 end
@@ -81,15 +121,23 @@ local function BagSlot(owner)
   return bag, slot
 end
 
--- The bag slot of a tooltip showing an item that can be disenchanted by Alt+click. If not: nil, why, and
--- true when the reason points at a problem (the usual reasons aren't worth a debug line on every tooltip).
-local function Target(owner, link)
+-- The bag slot of a tooltip showing an item that Alt+click can disenchant or decipher, the spell ID and the
+-- verb for the hint. If not: nil, why, and true when the reason points at a problem (the usual reasons
+-- aren't worth a debug line on every tooltip).
+local function Target(owner, link, tooltip)
   if not link then
     return nil, "no item link"
   elseif not DisenchantClick.IsOn() then
     return nil, "Alt+click is turned off (/vsnipe altde)"
-  elseif not KnowsDisenchant() then
-    return nil, "this character doesn't know Disenchant"
+  end
+  local spell, verb
+  local comprehend = IsScroll(tooltip) and ComprehendSpell()
+  if comprehend then
+    spell, verb = comprehend, "decipher"
+  elseif KnowsDisenchant() then
+    spell, verb = DISENCHANT, "disenchant"
+  else
+    return nil, "this character can't disenchant or decipher it"
   end
   local bag, slot = BagSlot(owner)
   if not bag then
@@ -104,10 +152,10 @@ local function Target(owner, link)
     return nil, ("bag %d slot %d holds item %s, the tooltip shows %s"):format(bag, slot, tostring(slotItemID),
       tostring(itemID)), true
   end
-  if not VS.Disenchant.GetMaterials(link) then
+  if spell == DISENCHANT and not VS.Disenchant.GetMaterials(link) then
     return nil, "the disenchant table says it can't be disenchanted"
   end
-  return bag, slot
+  return bag, slot, spell, verb
 end
 
 local function Disarm()
@@ -119,7 +167,14 @@ local function Disarm()
   button:ClearAllPoints()
 end
 
-local function Arm(owner, bag, slot)
+local function SpellNameOf(spell)
+  if spell == DISENCHANT then
+    return SpellName() or DISENCHANT
+  end
+  return C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(spell) or COMPREHEND
+end
+
+local function Arm(owner, bag, slot, spell, verb)
   if InCombatLockdown() then
     return
   end
@@ -127,8 +182,8 @@ local function Arm(owner, bag, slot)
   if info and info.isLocked then
     return -- being moved, sold or disenchanted
   end
-  armed = { bag = bag, slot = slot }
-  button:SetAttribute("spell", SpellName() or DISENCHANT)
+  armed = { bag = bag, slot = slot, spell = spell, verb = verb }
+  button:SetAttribute("spell", SpellNameOf(spell))
   button:SetAttribute("target-bag", bag)
   button:SetAttribute("target-slot", slot)
   button:ClearAllPoints()
@@ -156,7 +211,7 @@ button:SetScript("PreClick", function(self, mouseButton, down)
   end
   -- left click only, and only when Disenchant can start. "*type1" = left click with any modifier held; a
   -- plain "type1" only counts for clicks without modifiers, and Alt is always held here.
-  if armed and not Busy() then
+  if armed and not Busy(armed.spell) then
     self:SetAttribute("*type1", "spell")
   else
     self:SetAttribute("*type1", nil)
@@ -212,12 +267,13 @@ local function OnItemTooltip(tooltip)
   local owner = tooltip:GetOwner()
   if owner == button then
     if armed then
-      tooltip:AddLine("Click to disenchant", unpack(HINT_COLOR))
+      tooltip:AddLine("Click to " .. armed.verb, unpack(HINT_COLOR))
     end
     return
   end
   local link = DisplayedLink(tooltip)
-  local bag, slot, problem = Target(owner, link)
+  local bag, slot, spell, verb = Target(owner, link, tooltip)
+  local problem = spell
   if not bag then
     -- slot = why not; problems are traced once per item and reason (tooltips refresh several times a second)
     local trace = tostring(link) .. tostring(slot)
@@ -228,9 +284,9 @@ local function OnItemTooltip(tooltip)
     return
   end
   if IsAltKeyDown() and not InCombatLockdown() and not showingTooltip then
-    Arm(owner, bag, slot)
+    Arm(owner, bag, slot, spell, verb)
   end
-  tooltip:AddLine(InCombatLockdown() and "Alt+click to disenchant (not in combat)" or "Alt+click to disenchant",
+  tooltip:AddLine(("Alt+click to %s%s"):format(verb, InCombatLockdown() and " (not in combat)" or ""),
     unpack(HINT_COLOR))
 end
 
@@ -257,7 +313,7 @@ events:SetScript("OnEvent", function(_, event, key, down)
   if event == "ADDON_ACTION_BLOCKED" or event == "ADDON_ACTION_FORBIDDEN" then
     -- key = the addon, down = the function
     if key == VS.name and GetTime() - clickedAt < 2 then
-      VS.Print("the game blocked %s, so this Alt+click didn't disenchant.", tostring(down))
+      VS.Print("the game blocked %s, so this Alt+click didn't work.", tostring(down))
     end
     return
   end
@@ -269,9 +325,9 @@ events:SetScript("OnEvent", function(_, event, key, down)
       -- Alt pressed while already pointing at an item
       if GameTooltip:IsShown() and not InCombatLockdown() then
         local owner = GameTooltip:GetOwner()
-        local bag, slot = Target(owner, DisplayedLink(GameTooltip))
+        local bag, slot, spell, verb = Target(owner, DisplayedLink(GameTooltip), GameTooltip)
         if bag then
-          Arm(owner, bag, slot)
+          Arm(owner, bag, slot, spell, verb)
         end
       end
     elseif not IsAltKeyDown() then

@@ -76,7 +76,7 @@ A shopping list for crafting materials that get listed far below their usual pri
 
 - **Disenchant value** of gear, with each material, its chance and its auction price.
 - **Item counts on your characters**: how many each of your characters has in bags, bank and mail.
-- **Merchant price**: what a merchant charges for the item, and whether the auction house is cheaper. Auctionator's own Vendor line is what a merchant pays you. Shows for items you've seen at a merchant.
+- **Merchant price**: what a merchant charges for the item, and whether the auction house is cheaper. Auctionator's own Vendor line is what a merchant pays you. Shows for items you've seen at a merchant. Each character remembers its own merchant prices, since reputation discounts differ: the cheapest is used, here and in crafting costs, with the character who gets it.
 - **Your sell rate**: how much of what you put up for auction actually sold, for example "80% (8 of 10 sold)". It's counted from the auction house's mail when you visit a mailbox: sold and expired auctions count, cancelled ones don't. The Crafting tab shows it too, in its **Sold** column, so a profitable craft that rarely sells stands out.
 - **Recipe profit before you learn it**: at a profession trainer, and on recipe items (Pattern:, Plans:, Recipe: and so on) in the auction house, the tooltip shows the craft's profit, what it sells for and what its reagents cost, so you know before you buy or learn it. Open each profession window once so the add-on knows its recipes.
 
@@ -84,7 +84,7 @@ A shopping list for crafting materials that get listed far below their usual pri
 
 ## Disenchanting
 
-Hold **Alt** and click a bag item to disenchant it (needs Enchanting).
+Hold **Alt** and click a bag item to disenchant it (needs Enchanting). On a mage, Alt+click an untranslated scroll to decipher it with Comprehend Scroll.
 
 ## Options
 
