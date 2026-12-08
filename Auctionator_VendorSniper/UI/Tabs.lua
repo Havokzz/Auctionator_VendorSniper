@@ -153,6 +153,19 @@ local VIEWS = {
 }
 
 local container -- the frame the auction house tab shows; holds the inner tabs and both panels
+local extraPanels = {} -- key -> function(parent, VS) returning a panel, from Profiteer_AddTab
+
+-- For companion add-ons (the author's own tools): adds an inner tab after ours. view = { key, label, title };
+-- create(parent, VS) builds and returns its panel, hidden, the first time the auction house opens. Must be
+-- called before that, e.g. when the companion add-on loads (it should depend on this add-on).
+function Profiteer_AddTab(view, create)
+  if container or type(view) ~= "table" or type(create) ~= "function" or extraPanels[view.key] then
+    return false
+  end
+  VIEWS[#VIEWS + 1] = { key = view.key, label = view.label, title = view.title or ("Profiteer: " .. view.label) }
+  extraPanels[view.key] = create
+  return true
+end
 
 local function ViewIndex(key)
   for i, view in ipairs(VIEWS) do
@@ -242,6 +255,19 @@ local function CreateContainer()
     favor = UI.CreateFavorTab(container),
     writs = UI.CreateWritsTab(container),
   }
+  for key, create in pairs(extraPanels) do
+    local ok, panel = pcall(create, container, VS)
+    if ok and panel then
+      container.panels[key] = panel
+    else
+      VS.Print("an add-on's tab couldn't be made: %s", tostring(panel))
+      for i = #VIEWS, 1, -1 do
+        if VIEWS[i].key == key then
+          table.remove(VIEWS, i)
+        end
+      end
+    end
+  end
   for _, panel in pairs(container.panels) do
     panel:ClearAllPoints()
     panel:SetPoint("TOPLEFT", container, "TOPLEFT", PANEL_PADDING.left, -INNER_TABS_HEIGHT)

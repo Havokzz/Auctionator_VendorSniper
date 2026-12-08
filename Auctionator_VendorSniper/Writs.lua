@@ -152,6 +152,136 @@ local ORDERS = {
   { 264121, "Flask of Chromatic Resistance", "artisan", nil, nil },
 }
 
+-- The crafted items' IDs, as matched in game (Dec 2026): looked up first, before the saved ones and the
+-- lookups by name. Forever uses today's names: "Elixir of Defense" is 8951 (3389 is now "Elixir of Lesser
+-- Defense").
+local KNOWN_ITEMS = {
+  ["Elixir of Lesser Agility"] = 3390,
+  ["Shadow Goggles"] = 4373,
+  ["Heavy Quiver"] = 7371,
+  ["Red Woolen Boots"] = 4313,
+  ["Draught of Water Breathing"] = 5996,
+  ["Red Whelp Gloves"] = 7284,
+  ["Spider Silk Slippers"] = 4321,
+  ["Shadow Protection Potion"] = 6048,
+  ["Minor Recombobulator"] = 4381,
+  ["Small Silk Pack"] = 4245,
+  ["Silver Skeleton Key"] = 15869,
+  ["Elixir of Defense"] = 8951,
+  ["Greater Adept's Robe"] = 6264,
+  ["Elixir of Wisdom"] = 3383,
+  ["Golden Rod"] = 11128,
+  ["Blue Overalls"] = 6263,
+  ["Azure Silk Hood"] = 7048,
+  ["Moonsight Rifle"] = 4383,
+  ["Herbalist's Gloves"] = 7349,
+  ["Green Iron Gauntlets"] = 3485,
+  ["Gnomish Universal Remote"] = 7506,
+  ["Colorful Kilt"] = 10048,
+  ["Ornate Spyglass"] = 5507,
+  ["Lesser Wizard's Robe"] = 5766,
+  ["Phoenix Pants"] = 4317,
+  ["Free Action Potion"] = 5634,
+  ["Heavy Bronze Mace"] = 3491,
+  ["Practice Lock"] = 6712,
+  ["Pilferer's Gloves"] = 7358,
+  ["Lesser Invisibility Potion"] = 3823,
+  ["Inlaid Mithril Cylinder"] = 9060,
+  ["Shadoweave Gloves"] = 10023,
+  ["Lesser Stoneshield Potion"] = 4623,
+  ["Steel Weapon Chain"] = 6041,
+  ["Dusky Bracers"] = 7378,
+  ["Crimson Silk Robe"] = 7063,
+  ["Goblin Land Mine"] = 4395,
+  ["Wild Leather Helmet"] = 8214,
+  ["Shadoweave Robe"] = 10004,
+  ["Great Rage Potion"] = 5633,
+  ["Unstable Trigger"] = 10560,
+  ["Star Belt"] = 4329,
+  ["Mana Potion"] = 3827,
+  ["Swift Boots"] = 7391,
+  ["Black Mageweave Vest"] = 9998,
+  ["Solid Sharpening Stone"] = 7964,
+  ["Fire Goggles"] = 10500,
+  ["Nightscape Shoulders"] = 8192,
+  ["Red Mageweave Pants"] = 10009,
+  ["Goblin Rocket Fuel"] = 9061,
+  ["Truesilver Rod"] = 11144,
+  ["White Bandit Mask"] = 10008,
+  ["Steel Plate Helm"] = 7922,
+  ["Mageweave Bag"] = 10050,
+  ["Shadow Oil"] = 3824,
+  ["Orange Martial Shirt"] = 10052,
+  ["Elixir of Agility"] = 8949,
+  ["Mechanical Repair Kit"] = 11590,
+  ["Turtle Scale Breastplate"] = 8189,
+  ["Cindercloth Robe"] = 10042,
+  ["Wildvine Potion"] = 9144,
+  ["Heavy Mithril Axe"] = 7941,
+  ["Thick Leather Ammo Pouch"] = 8218,
+  ["Earthen Silk Belt"] = 7061,
+  ["Wild Leather Shoulders"] = 8210,
+  ["Enchanted Mageweave Pouch"] = 22246,
+  ["Wicked Mithril Blade"] = 7943,
+  ["Runecloth Bag"] = 14046,
+  ["Draught of Detect Demon"] = 9233,
+  ["Runic Leather Headband"] = 15094,
+  ["Tuxedo Jacket"] = 10036,
+  ["Mithril Spurs"] = 7969,
+  ["Wicked Leather Bracers"] = 15084,
+  ["Truesilver Transformer"] = 18631,
+  ["Shadoweave Mask"] = 10025,
+  ["Runecloth Boots"] = 13864,
+  ["Soul Pouch"] = 21340,
+  ["Flask of Chromatic Resistance"] = 13513,
+  ["Rough Bronze Leggings"] = 2865,
+  ["Big Bronze Knife"] = 3848,
+  ["Big Bronze Bomb"] = 4380,
+  ["Barbaric Gloves"] = 4254,
+  ["Explosive Sheep"] = 4384,
+  ["Fine Leather Pants"] = 5958,
+  ["Lesser Mana Potion"] = 3385,
+  ["Iridescent Hammer"] = 5541,
+  ["Lesser Troll's Blood Elixir"] = 3388,
+  ["Heavy Leather Ball"] = 18662,
+  ["Advanced Target Dummy"] = 4392,
+  ["Guardian Cloak"] = 5965,
+  ["Nature Protection Potion"] = 6052,
+  ["Ornate Mithril Shoulders"] = 7928,
+  ["Moonsteel Broadsword"] = 3853,
+  ["Quickdraw Quiver"] = 8217,
+  ["Golden Scale Coif"] = 3837,
+  ["Flash Bomb"] = 4852,
+  ["Fire Protection Potion"] = 6049,
+  ["Big Voodoo Robe"] = 8200,
+  ["Frost Protection Potion"] = 6050,
+  ["Comfortable Leather Hat"] = 8174,
+  ["Mechanical Dragonling"] = 4396,
+  ["Mithril Frag Bomb"] = 10514,
+  ["Big Voodoo Mask"] = 8201,
+  ["Catseye Draught"] = 10592,
+  ["Blue Glittering Axe"] = 7942,
+  ["Catseye Ultra Goggles"] = 10501,
+  ["Golden Scale Gauntlets"] = 9366,
+  ["Dreamless Sleep Potion"] = 12190,
+  ["Radiant Belt"] = 12416,
+  ["Gift of Arthas"] = 9088,
+  ["Runic Leather Bracers"] = 15092,
+  ["Green Iron Boots"] = 3484,
+  ["Crafted Solid Shot"] = 8069,
+  ["Dark Leather Tunic"] = 2317,
+  ["Dark Leather Shoulders"] = 4252,
+  ["Dark Iron Bomb"] = 16005,
+}
+
+-- Likely IDs for the items not matched in game yet (from the original game's item list): each is checked by
+-- name before it's used, so a wrong one is simply never taken.
+local GUESSES = {
+  ["Craftsman's Monocle"] = { 10545, 10546 },
+  ["Gyromatic Micro-Adjuster"] = { 10498 },
+  ["Pearl-Handled Dagger"] = { 5540 }, -- "Pearl-handled Dagger" in game
+}
+
 -- Every order item, so the tab can ask the game to load them (their names and icons).
 function Writs.OrderIDs()
   local ids = {}
@@ -161,9 +291,12 @@ function Writs.OrderIDs()
   return ids
 end
 
--- The crafted item's ID: a saved one, else from the item cache by name (the item must have been seen this
--- session, e.g. by a scan), which is then saved. Nil when unknown so far.
+-- The crafted item's ID: a built-in one, a saved one (see LearnFromScan and LearnFromAuctionator), else from
+-- the item cache by name, which is then saved. Nil when unknown so far.
 local function ItemID(name)
+  if KNOWN_ITEMS[name] then
+    return KNOWN_ITEMS[name]
+  end
   VendorSniperDB.writItems = VendorSniperDB.writItems or {}
   local saved = VendorSniperDB.writItems[name]
   if saved then
@@ -171,10 +304,92 @@ local function ItemID(name)
   end
   local _, link = C_Item.GetItemInfo(name)
   local id = link and C_Item.GetItemInfoInstant(link)
+  if not id then
+    -- a likely ID, taken only when the game gives it exactly this name (an unloaded one is asked for, and the
+    -- tab refreshes when it arrives)
+    for _, guess in ipairs(GUESSES[name] or {}) do
+      if (C_Item.GetItemInfo(guess) or ""):lower() == name:lower() then
+        id = guess
+        break
+      end
+    end
+  end
   if id then
     VendorSniperDB.writItems[name] = id
   end
   return id
+end
+
+-- Looking items up by name only works for items the game holds by name (in practice, ones you've had), so most
+-- orders' items stayed unknown although they were on sale. Auctionator's price database holds every item it
+-- has seen on the auction house by ID, and an item's name by ID is known once the game has loaded it: match
+-- the unknown names against it. At most once a minute (the database is large); IDs found are saved.
+local lastLearn = -60
+
+-- After a scan: every item on sale is in the browse results, by ID, and the scan has loaded them all (their
+-- names are known). The surest way to match the names: it doesn't depend on how Auctionator keys its database.
+local function LearnFromScan()
+  VendorSniperDB.writItems = VendorSniperDB.writItems or {}
+  local wanted, any = {}, false
+  for _, order in ipairs(ORDERS) do
+    if not KNOWN_ITEMS[order[2]] and not VendorSniperDB.writItems[order[2]] then
+      wanted[order[2]:lower()], any = order[2], true -- case ignored: "Pearl-handled Dagger" in game
+    end
+  end
+  if not any then
+    return
+  end
+  for _, result in ipairs(C_AuctionHouse.GetBrowseResults() or {}) do
+    local id = result.itemKey and result.itemKey.itemID
+    local name = id and C_Item.GetItemInfo(id)
+    local order = name and wanted[name:lower()]
+    if order then
+      VendorSniperDB.writItems[order] = id
+      wanted[name:lower()] = nil
+    end
+  end
+end
+
+VS.On("SCAN_DONE", function()
+  pcall(LearnFromScan)
+  lastLearn = -60 -- and look through Auctionator's database again at once
+end)
+local function LearnFromAuctionator()
+  if GetTime() - lastLearn < 60 then
+    return
+  end
+  lastLearn = GetTime()
+  local database = Auctionator and Auctionator.Database and Auctionator.Database.db
+  if type(database) ~= "table" then
+    return
+  end
+  VendorSniperDB.writItems = VendorSniperDB.writItems or {}
+  local wanted, any = {}, false
+  for _, order in ipairs(ORDERS) do
+    if not KNOWN_ITEMS[order[2]] and not VendorSniperDB.writItems[order[2]] then
+      wanted[order[2]:lower()], any = order[2], true -- case ignored: "Pearl-handled Dagger" in game
+    end
+  end
+  if not any then
+    return
+  end
+  local cached = C_Item.IsItemDataCachedByID
+  local checked = {}
+  for key in pairs(database) do
+    -- plain items are keyed by their ID; gear by "g:ID:level" or "gr:ID:level" (priced per item level), which
+    -- most writ orders are
+    local id = tonumber(key) or tonumber(tostring(key):match("^%a+:(%d+)"))
+    -- only items already loaded: asking about the rest would send the server thousands of requests
+    if id and not checked[id] and (not cached or cached(id)) then
+      checked[id] = true
+      local name = C_Item.GetItemInfo(id)
+      local order = name and wanted[name:lower()]
+      if order then
+        VendorSniperDB.writItems[order] = id
+        wanted[name:lower()] = nil
+      end
+    end
+  end
 end
 
 -- What this character pays to craft one of each item it knows the recipe of: itemID -> copper (only recipes
@@ -202,6 +417,7 @@ end
 -- ownPerRep (the same for an order you already have: items - coin) }. Sorted by perRep, then ownPerRep.
 function Writs.GetRows()
   local crafts = CraftCosts()
+  pcall(LearnFromAuctionator)
   local rows = {}
   for _, order in ipairs(ORDERS) do
     local tier = TIERS[order[3]]
@@ -213,6 +429,12 @@ function Writs.GetRows()
     row.itemID = ItemID(row.name)
     if row.itemID then
       local price, source = VS.Prices.Cheapest(row.itemID)
+      if not price then
+        -- gear: Auctionator prices it per item level, which the item's link finds and its ID may not
+        local _, link = C_Item.GetItemInfo(row.itemID)
+        price = link and VS.Prices.AuctionByLink(link)
+        source = price and "AH" or nil
+      end
       local craft = crafts[row.itemID]
       if craft and (not price or craft < price) then
         price, source = craft, "craft"
