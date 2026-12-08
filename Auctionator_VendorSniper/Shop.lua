@@ -381,12 +381,13 @@ local function Recheck(entry)
   Watch(0)
 end
 
--- The first ask for a batch: 80% of the units a search showed (4 or more), cheapest first. Other buyers take
--- some within the second before the quote: in the test logs 43% of batches were all gone by the first quote,
--- and of the rest, asking for every unit passed the quote least often. Replayed over 610 batches, the
--- quotes asking 80% would have passed for 28% more units than asking for all (the curve is flat from 60%
--- to 90%, and falls off fast below 50%). Whatever's left is bought after it (Bought searches again).
-local FIRST_ASK, FIRST_ASK_FROM = 0.8, 4
+-- The first ask for a batch: 40% of the units a search showed (4 or more), cheapest first. Other buyers take
+-- some within the second before the quote: in the test logs about half of batches were all gone by the first
+-- quote, and asking for every unit passed it least often. Replayed over 610 batches (Nov 2026), 80% passed
+-- for 28% more units than asking for all. With more snipers about (Dec 2026, 175 batches asking 80%), 40%
+-- would have passed the quote half as often again (32% of batches against 21%) for the same units, and a
+-- smaller purchase is likelier to go through too. Whatever's left is bought after it (Bought searches again).
+local FIRST_ASK, FIRST_ASK_FROM = 0.4, 4
 
 -- Units of a commodity under the entry's price, cheapest first, within To buy and the budget.
 local function ReadCommodity(entry)

@@ -144,6 +144,11 @@ end
 -- Opens Auctionator's Shopping tab with a search for the crafted item and the recipe's reagents (the auction
 -- house must be open). The crafted item comes first, so its competition shows at the top.
 function Crafting.SearchReagents(row, times)
+  if VS.Scan.IsReceiving() then
+    -- a search replaces the browse results the scan is reading, which would leave it stuck at 93%
+    VS.Print("wait until the scan reaches 95%, then click again (a search now would break the scan).")
+    return
+  end
   local api = Auctionator and Auctionator.API and Auctionator.API.v1
   if not (api and api.MultiSearchAdvanced) then
     VS.Print("Auctionator's search isn't available.")

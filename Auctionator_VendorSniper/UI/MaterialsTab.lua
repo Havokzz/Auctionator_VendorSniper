@@ -356,7 +356,7 @@ function UI.CreateMaterialsTab(parent)
 
   local offset = 0
   local rows = {}
-  local Refresh -- defined below
+  local Refresh, Visible -- defined below
 
   for i = 1, ROWS do
     local row = CreateFrame("Frame", nil, listArea)
@@ -611,7 +611,7 @@ function UI.CreateMaterialsTab(parent)
   end
 
   -- rows that fit the list area (at most ROWS): the window's height decides
-  local function Visible()
+  function Visible()
     local height = listArea:GetHeight() or 0
     return height > 0 and math.min(ROWS, math.floor(height / ROW_HEIGHT)) or ROWS
   end

@@ -228,8 +228,17 @@ end
 -- Knowing when the scan's query actually goes out. Until then the browse results are the previous search's
 -- (a scan that was stopped, or a search of the user's), and the game sends them again whenever it refreshes
 -- their prices. Counted as the new scan's pages, a scan stopped at 93% would restart at 93%.
+--
+-- Any other browse query while the pages arrive (a search in Auctionator's Shopping tab or the Buy tab)
+-- replaces the results the scan is reading: the server never finishes the scan's, and it sat at 93% for
+-- good. So the scan stops and says why.
 hooksecurefunc(C_AuctionHouse, "SendBrowseQuery", function()
   lastQuerySentAt = GetTime()
+  if state == Scan.SCANNING and not awaitingQuery then
+    Stop("scan stopped: another auction house search replaced its results. Scan again any time - there's no"
+      .. " cooldown - and search once it reaches 95%.")
+    return
+  end
   awaitingQuery = false
 end)
 

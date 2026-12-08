@@ -1,0 +1,276 @@
+local _, VS = ...
+
+-- Craftsman's Writs: the cheapest reputation from writ orders (the Craftsman's Writs tab).
+--
+-- A Sealed Journeyman's/Expert's/Artisan's Writ opens into a random order of its tier: deliver the crafted
+-- item it names to its customer for reputation with your side's supply faction (Azeroth Commerce Authority /
+-- Durotar Supply and Logistics) and a Coin Pouch. Orders and sealed writs are both sold on the auction house.
+-- Each order is a daily quest: the same order counts once a day, different orders don't share a cap.
+--
+-- The orders, customers and zones are from conquestcapped.com's guide (updated 15 Nov 2026); it knows 44 of
+-- 44 Journeyman, 60 of 60 Expert (6 without a customer) and 16 of 45 Artisan orders. Reputation per order
+-- (75 / 125 / 200) and the Coin Pouch (Journeyman about 22-45 silver, Expert 50-90, Artisan about 75
+-- on average) are from the same page; the coin is counted at the middle of its range.
+--
+-- The guide names the crafted item but not its item ID, so it's learned in game by name: from the item cache
+-- (an Update prices scan loads every item on sale) and from recipes you know; learned IDs are kept in
+-- VendorSniperDB.writItems[name].
+
+VS.Writs = {}
+local Writs = VS.Writs
+
+local TIERS = {
+  journeyman = { rep = 75, coin = 3350, label = "Journeyman" },
+  expert = { rep = 125, coin = 7000, label = "Expert" },
+  artisan = { rep = 200, coin = 7500, label = "Artisan" },
+}
+
+-- { order item ID, crafted item name, tier, customer, zone, amount (when not 1) }
+local ORDERS = {
+  -- Journeyman
+  { 264016, "Elixir of Lesser Agility", "journeyman", "Ziz Fizziks", "Stonetalon Mountains" },
+  { 264025, "Rough Bronze Leggings", "journeyman", "Ziz Fizziks", "Stonetalon Mountains" },
+  { 264034, "Shadow Goggles", "journeyman", "Ziz Fizziks", "Stonetalon Mountains" },
+  { 264043, "Heavy Quiver", "journeyman", "Ziz Fizziks", "Stonetalon Mountains" },
+  { 264052, "Red Woolen Boots", "journeyman", "Ziz Fizziks", "Stonetalon Mountains" },
+  { 264019, "Draught of Water Breathing", "journeyman", "Kixxle", "Wetlands" },
+  { 264028, "Green Iron Boots", "journeyman", "Kixxle", "Wetlands" },
+  { 264037, "Crafted Solid Shot", "journeyman", "Kixxle", "Wetlands", 200 },
+  { 264046, "Red Whelp Gloves", "journeyman", "Kixxle", "Wetlands" },
+  { 264055, "Spider Silk Slippers", "journeyman", "Kixxle", "Wetlands" },
+  { 264014, "Shadow Protection Potion", "journeyman", "Kzixx", "Duskwood" },
+  { 264032, "Minor Recombobulator", "journeyman", "Kzixx", "Duskwood" },
+  { 264041, "Dark Leather Tunic", "journeyman", "Kzixx", "Duskwood" },
+  { 264050, "Small Silk Pack", "journeyman", "Kzixx", "Duskwood" },
+  { 264023, "Silver Skeleton Key", "journeyman", "Battered Trunk", "Duskwood" },
+  { 264018, "Elixir of Defense", "journeyman", "Rizzle Brassbolts", "Thousand Needles" },
+  { 264027, "Big Bronze Knife", "journeyman", "\"Plucky\" Johnson", "Thousand Needles" },
+  { 264036, "Big Bronze Bomb", "journeyman", "Razzeric", "Thousand Needles" },
+  { 264045, "Barbaric Gloves", "journeyman", "Goblin Pit Boss", "Thousand Needles" },
+  { 264054, "Greater Adept's Robe", "journeyman", "Magus Tirth", "Thousand Needles" },
+  { 264012, "Elixir of Wisdom", "journeyman", "Muggol Breezebeard", "Arathi Highlands" },
+  { 264021, "Golden Rod", "journeyman", "Muggol Breezebeard", "Arathi Highlands" },
+  { 264030, "Explosive Sheep", "journeyman", "Alyce", "Arathi Highlands" },
+  { 264039, "Fine Leather Pants", "journeyman", "Alyce", "Arathi Highlands" },
+  { 264048, "Blue Overalls", "journeyman", "Alyce", "Arathi Highlands" },
+  { 264013, "Lesser Mana Potion", "journeyman", "Ash'alari", "Ashenvale" },
+  { 264022, "Iridescent Hammer", "journeyman", "Cowardly Peon", "Ashenvale" },
+  { 264049, "Azure Silk Hood", "journeyman", "Cowardly Peon", "Ashenvale" },
+  { 264031, "Moonsight Rifle", "journeyman", "Grembly", "Ashenvale" },
+  { 264040, "Herbalist's Gloves", "journeyman", "Murache", "Ashenvale" },
+  { 264017, "Lesser Troll's Blood Elixir", "journeyman", "Short John Mithril", "Stranglethorn Vale" },
+  { 264026, "Green Iron Gauntlets", "journeyman", "\"Sea Wolf\" MacKinley", "Stranglethorn Vale" },
+  { 264035, "Gnomish Universal Remote", "journeyman", "Scooty", "Stranglethorn Vale" },
+  { 264044, "Dark Leather Shoulders", "journeyman", "Narkk", "Stranglethorn Vale" },
+  { 264053, "Colorful Kilt", "journeyman", "Hekshi", "Stranglethorn Vale" },
+  { 264020, "Pearl-Handled Dagger", "journeyman", "Alan Sneeks", "Alterac Mountains" },
+  { 264029, "Ornate Spyglass", "journeyman", "Alan Sneeks", "Alterac Mountains" },
+  { 264047, "Lesser Wizard's Robe", "journeyman", "Alan Sneeks", "Alterac Mountains" },
+  { 264038, "Heavy Leather Ball", "journeyman", "Sos'mol", "Alterac Mountains" },
+  { 264051, "Phoenix Pants", "journeyman", "Bath'rah the Windwatcher", "Alterac Mountains" },
+  { 264015, "Free Action Potion", "journeyman", "Webbed Mudsnout Gnoll", "Hillsbrad Foothills" },
+  { 264024, "Heavy Bronze Mace", "journeyman", "Gorgrash", "Hillsbrad Foothills" },
+  { 264033, "Practice Lock", "journeyman", "Gorgrash", "Hillsbrad Foothills" },
+  { 264042, "Pilferer's Gloves", "journeyman", "Kris Legace", "Hillsbrad Foothills" },
+  -- Expert
+  { 264057, "Lesser Invisibility Potion", "expert", "Centaur Pariah", "Desolace" },
+  { 264069, "Inlaid Mithril Cylinder", "expert", "Bibbly F'utzbuckle", "Desolace" },
+  { 264081, "Advanced Target Dummy", "expert", "Bibbly F'utzbuckle", "Desolace" },
+  { 264093, "Guardian Cloak", "expert", "Azore Aldamort", "Desolace" },
+  { 264105, "Shadoweave Gloves", "expert", "Willow", "Desolace" },
+  { 264058, "Lesser Stoneshield Potion", "expert", "Mudcrush Durtfeet", "Dustwallow Marsh" },
+  { 264070, "Steel Weapon Chain", "expert", "Ugbert", "Dustwallow Marsh" },
+  { 264082, "Craftsman's Monocle", "expert", "The Ravenous", "Dustwallow Marsh" },
+  { 264094, "Dusky Bracers", "expert", "The Ravenous", "Dustwallow Marsh" },
+  { 264106, "Crimson Silk Robe", "expert", "Tabetha", "Dustwallow Marsh" },
+  { 264059, "Nature Protection Potion", "expert", "Greta Mosshoof", "Felwood" },
+  { 264071, "Ornate Mithril Shoulders", "expert", "Taronn Redfeather", "Felwood" },
+  { 264083, "Goblin Land Mine", "expert", "Jessir Moonbow", "Felwood" },
+  { 264095, "Wild Leather Helmet", "expert", "Ivy Leafrunner", "Felwood" },
+  { 264107, "Shadoweave Robe", "expert", "Eridan Bluewind", "Felwood" },
+  { 264061, "Great Rage Potion", "expert", "Dendrite Starblaze", "Moonglade" },
+  { 264073, "Moonsteel Broadsword", "expert", "Meliri", "Moonglade" },
+  { 264085, "Unstable Trigger", "expert", "Narianna", "Moonglade" },
+  { 264097, "Quickdraw Quiver", "expert", "Narianna", "Moonglade" },
+  { 264109, "Star Belt", "expert", "Mylentha Riverbend", "Moonglade" },
+  { 264062, "Mana Potion", "expert", "Spek", "Riverglades" },
+  { 264074, "Golden Scale Coif", "expert", "Spek", "Riverglades" },
+  { 264086, "Flash Bomb", "expert", "Spek", "Riverglades" },
+  { 264098, "Swift Boots", "expert", "Spek", "Riverglades" },
+  { 264110, "Black Mageweave Vest", "expert", "Spek", "Riverglades" },
+  { 264063, "Fire Protection Potion", "expert", "Durganon", "Searing Gorge" },
+  { 264075, "Solid Sharpening Stone", "expert", "Master Smith Burninate", "Searing Gorge" },
+  { 264087, "Fire Goggles", "expert", "Durganon", "Searing Gorge" },
+  { 264099, "Nightscape Shoulders", "expert", "Evonice Sootsmoker", "Searing Gorge" },
+  { 264111, "Red Mageweave Pants", "expert", "Lookout Captain Lolo Longstriker", "Searing Gorge" },
+  { 264065, "Goblin Rocket Fuel", "expert", "Alchemist Pestlezugg", "Tanaris" },
+  { 264077, "Truesilver Rod", "expert", "Spigot Operator Luglunket", "Tanaris" },
+  { 264089, "Gyromatic Micro-Adjuster", "expert", "Jhordy Lapforge", "Tanaris" },
+  { 264101, "Big Voodoo Robe", "expert", "Yeh'kinya", "Tanaris" },
+  { 264113, "White Bandit Mask", "expert", "Vizzklick", "Tanaris" },
+  { 264056, "Frost Protection Potion", "expert", "Lotwil Veriatus", "Badlands" },
+  { 264068, "Steel Plate Helm", "expert", "Furious Shadowforge Digger", "Badlands" },
+  { 264092, "Comfortable Leather Hat", "expert", "Garek", "Badlands" },
+  { 264104, "Mageweave Bag", "expert", "Rigglefuzz", "Badlands" },
+  { 264080, "Mechanical Dragonling", "expert", nil, "Badlands" },
+  { 264064, "Shadow Oil", "expert", "Mukomonji", "Swamp of Sorrows" },
+  { 264088, "Mithril Frag Bomb", "expert", "Bullets Bigblast", "Swamp of Sorrows" },
+  { 264100, "Big Voodoo Mask", "expert", "Mukomonji", "Swamp of Sorrows" },
+  { 264112, "Orange Martial Shirt", "expert", "Bullets Bigblast", "Swamp of Sorrows" },
+  { 264066, "Elixir of Agility", "expert", "Juo", "The Hinterlands" },
+  { 264090, "Mechanical Repair Kit", "expert", "Rhapsody Shindigger", "The Hinterlands" },
+  { 264102, "Turtle Scale Breastplate", "expert", "Juo", "The Hinterlands" },
+  { 264114, "Cindercloth Robe", "expert", "Atal'ai Exile", "The Hinterlands" },
+  { 264067, "Wildvine Potion", "expert", "Spark Nilminer", "Un'Goro Crater" },
+  { 264079, "Heavy Mithril Axe", "expert", "Torwa Pathfinder", "Un'Goro Crater" },
+  { 264103, "Thick Leather Ammo Pouch", "expert", "Nergal", "Un'Goro Crater" },
+  { 264115, "Earthen Silk Belt", "expert", "Petra Grossen", "Un'Goro Crater" },
+  { 264060, "Catseye Draught", "expert", "Scout Raroul", "Feralas" },
+  { 264072, "Blue Glittering Axe", "expert", "Scout Raroul", "Feralas" },
+  { 264084, "Catseye Ultra Goggles", "expert", "Scout Raroul", "Feralas" },
+  { 264096, "Wild Leather Shoulders", "expert", nil, "Feralas" },
+  { 264108, "Enchanted Mageweave Pouch", "expert", nil, "Felwood" },
+  { 264076, "Wicked Mithril Blade", "expert", nil, nil },
+  { 264078, "Golden Scale Gauntlets", "expert", nil, nil },
+  { 264091, "Dark Iron Bomb", "expert", nil, nil },
+  -- Artisan (16 of 45 known)
+  { 264117, "Dreamless Sleep Potion", "artisan", "Kum'isha the Collector", "Blasted Lands" },
+  { 264126, "Radiant Belt", "artisan", "Kum'isha the Collector", "Blasted Lands" },
+  { 264153, "Runecloth Bag", "artisan", "Kum'isha the Collector", "Blasted Lands" },
+  { 264119, "Draught of Detect Demon", "artisan", "Hastings", "Deadwind Pass" },
+  { 264146, "Runic Leather Headband", "artisan", "Hastings", "Deadwind Pass" },
+  { 264155, "Tuxedo Jacket", "artisan", "Hastings", "Deadwind Pass" },
+  { 264128, "Mithril Spurs", "artisan", nil, "Deadwind Pass" },
+  { 264120, "Gift of Arthas", "artisan", "Adon", "Eastern Plaguelands" },
+  { 264147, "Wicked Leather Bracers", "artisan", "Quartermaster Miranda Breechlock", "Eastern Plaguelands" },
+  { 264140, "Truesilver Transformer", "artisan", "Khur Hornstriker", "Silithus" },
+  { 264158, "Shadoweave Mask", "artisan", "Hermit Ortell", "Silithus" },
+  { 264116, "Potion of Demonslaying", "artisan", "Archmage Xylem", "Azshara" },
+  { 264154, "Runecloth Boots", "artisan", "Gorzeeki Wildeyes", "Burning Steppes" },
+  { 264150, "Runic Leather Bracers", "artisan", "Fallen Adventurer", "Western Plaguelands" },
+  { 264160, "Soul Pouch", "artisan", nil, "Winterspring" },
+  { 264121, "Flask of Chromatic Resistance", "artisan", nil, nil },
+}
+
+-- Every order item, so the tab can ask the game to load them (their names and icons).
+function Writs.OrderIDs()
+  local ids = {}
+  for _, order in ipairs(ORDERS) do
+    ids[#ids + 1] = order[1]
+  end
+  return ids
+end
+
+-- The crafted item's ID: a saved one, else from the item cache by name (the item must have been seen this
+-- session, e.g. by a scan), which is then saved. Nil when unknown so far.
+local function ItemID(name)
+  VendorSniperDB.writItems = VendorSniperDB.writItems or {}
+  local saved = VendorSniperDB.writItems[name]
+  if saved then
+    return saved
+  end
+  local _, link = C_Item.GetItemInfo(name)
+  local id = link and C_Item.GetItemInfoInstant(link)
+  if id then
+    VendorSniperDB.writItems[name] = id
+  end
+  return id
+end
+
+-- What this character pays to craft one of each item it knows the recipe of: itemID -> copper (only recipes
+-- with every reagent priced). Also teaches item IDs by name from the recipes' outputs.
+local function CraftCosts()
+  local costs = {}
+  for _, row in ipairs(VS.Crafting.GetRows()) do
+    if row.output and row.unpriced == 0 and row.made and row.made > 0 then
+      local each = row.cost / row.made
+      if not costs[row.output] or each < costs[row.output] then
+        costs[row.output] = each
+      end
+    end
+    if row.name and row.output then
+      VendorSniperDB.writItems = VendorSniperDB.writItems or {}
+      VendorSniperDB.writItems[row.name] = VendorSniperDB.writItems[row.name] or row.output
+    end
+  end
+  return costs
+end
+
+-- One row per order: { orderID, name (the crafted item), itemID (or nil), tier, tierLabel, rep, coin,
+-- customer, zone, amount, order (the order's auction price, or nil), age, item (the cheapest way to get the
+-- crafted items, all of them, or nil), via ("AH", "vendor" or "craft"), cost (order + items - coin), perRep,
+-- ownPerRep (the same for an order you already have: items - coin) }. Sorted by perRep, then ownPerRep.
+function Writs.GetRows()
+  local crafts = CraftCosts()
+  local rows = {}
+  for _, order in ipairs(ORDERS) do
+    local tier = TIERS[order[3]]
+    local row = {
+      orderID = order[1], name = order[2], tier = order[3], tierLabel = tier.label, rep = tier.rep,
+      coin = tier.coin, customer = order[4], zone = order[5], amount = order[6] or 1,
+      order = VS.Prices.Auction(order[1]), age = VS.Prices.AgeDays(order[1]),
+    }
+    row.itemID = ItemID(row.name)
+    if row.itemID then
+      local price, source = VS.Prices.Cheapest(row.itemID)
+      local craft = crafts[row.itemID]
+      if craft and (not price or craft < price) then
+        price, source = craft, "craft"
+      end
+      if price then
+        row.item, row.via = math.floor(price * row.amount + 0.5), source
+      end
+    end
+    if row.item then
+      row.ownPerRep = (row.item - row.coin) / row.rep
+      if row.order then
+        row.cost = row.order + row.item - row.coin
+        row.perRep = row.cost / row.rep
+      end
+    end
+    rows[#rows + 1] = row
+  end
+  table.sort(rows, function(a, b)
+    if (a.perRep ~= nil) ~= (b.perRep ~= nil) then
+      return a.perRep ~= nil
+    end
+    if a.perRep and a.perRep ~= b.perRep then
+      return a.perRep < b.perRep
+    end
+    if (a.ownPerRep ~= nil) ~= (b.ownPerRep ~= nil) then
+      return a.ownPerRep ~= nil
+    end
+    if a.ownPerRep and a.ownPerRep ~= b.ownPerRep then
+      return a.ownPerRep < b.ownPerRep
+    end
+    return a.name < b.name
+  end)
+  return rows
+end
+
+-- Opens Auctionator's Shopping tab with a search for the order and the crafted item (the auction house must be
+-- open).
+function Writs.Search(row)
+  if VS.Scan.IsReceiving() then
+    -- a search replaces the browse results the scan is reading, which would leave it stuck at 93%
+    VS.Print("wait until the scan reaches 95%, then click again (a search now would break the scan).")
+    return
+  end
+  local api = Auctionator and Auctionator.API and Auctionator.API.v1
+  if not (api and api.MultiSearchAdvanced) then
+    VS.Print("Auctionator's search isn't available.")
+    return
+  end
+  local terms = {}
+  local orderName = C_Item.GetItemInfo(row.orderID)
+  if orderName then
+    terms[1] = { searchString = orderName, isExact = true }
+  end
+  if row.via ~= "vendor" then
+    terms[#terms + 1] = { searchString = row.name, isExact = true, quantity = row.amount }
+  end
+  local ok, err = pcall(api.MultiSearchAdvanced, VS.callerID, terms)
+  if not ok then
+    VS.Print("Auctionator's search failed: %s", tostring(err))
+  end
+end

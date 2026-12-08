@@ -148,6 +148,8 @@ local VIEWS = {
   { key = "deals", label = "Vendor Deals", title = "Profiteer: Vendor Deals" },
   { key = "crafting", label = "Crafting", title = "Profiteer: Crafting Profits" },
   { key = "materials", label = "Mat Sniper", title = "Profiteer: Mat Sniper" },
+  { key = "favor", label = "Merchant's Favor", title = "Profiteer: Merchant's Favor" },
+  { key = "writs", label = "Writs", title = "Profiteer: Craftsman's Writs" },
 }
 
 local container -- the frame the auction house tab shows; holds the inner tabs and both panels
@@ -237,6 +239,8 @@ local function CreateContainer()
     deals = UI.CreateDealsTab(container),
     crafting = UI.CreateCraftingTab(container),
     materials = UI.CreateMaterialsTab(container),
+    favor = UI.CreateFavorTab(container),
+    writs = UI.CreateWritsTab(container),
   }
   for _, panel in pairs(container.panels) do
     panel:ClearAllPoints()
