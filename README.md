@@ -1,6 +1,6 @@
 # Auctionator: Profiteer (Vendor Sniper & Crafting)
 
-[![Discord: get help](https://img.shields.io/badge/DISCORD-GET%20HELP-add8e6?style=for-the-badge&logo=discord&logoColor=5865F2&labelColor=555555)](https://discord.gg/N4DDkD7UK9) [![Pmail: a better mailbox, by the same author](https://raw.githubusercontent.com/Havokzz/Auctionator_VendorSniper/main/media/badges/pmail.png)](https://www.curseforge.com/projects/1858125)
+[![Discord: get help](https://img.shields.io/badge/DISCORD-GET%20HELP-add8e6?style=for-the-badge&logo=discord&logoColor=5865F2&labelColor=555555)](https://discord.gg/N4DDkD7UK9) [![Pmail: a better mailbox, by the same author](https://raw.githubusercontent.com/Havokzz/Auctionator_VendorSniper/main/media/badges/pmail.png "Pmail: a better mailbox for WoW Forever, by the same author")](https://www.curseforge.com/projects/1858125 "Pmail: a better mailbox for WoW Forever, by the same author")
 
 *Formerly Auctionator: Vendor Sniper & Crafting.*
 
