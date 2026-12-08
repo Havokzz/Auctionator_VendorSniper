@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.3.0
+
+- New: Merchant's Favor tab. Every Waylaid Crate with its cheapest fill, ranked by the gold each point of Favor costs. Click Crate or Per Favor to sort.
+- New: Writs tab. Craftsman's Writ orders ranked by the gold each point of reputation costs, counting the Coin Pouch, with the zone to hand them in.
+- Mages: Alt+click an untranslated scroll in your bags to decipher it with Comprehend Scroll.
+- Mat Sniper: improved buying of large batches, now that more players are sniping the same deals.
+- Fixed: scrolling the Mat Sniper list with the mouse wheel caused an error.
+- Fixed: a scan could get stuck at 93% if you searched while it ran. Searching from the add-on now waits for the scan, and any other search stops it with a message.
+
 ## 2.2.0
 
 - Mat Sniper: improved buying of large batches.
