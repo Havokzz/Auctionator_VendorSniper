@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.3.1
+
+- Fixed: item IDs for the Writs tab, so it now finds the item each order asks for and shows its price and the cost per reputation. Before, many showed "not known" even when the item was on sale.
+
 ## 2.3.0
 
 - New: Merchant's Favor tab. Every Waylaid Crate with its cheapest fill, ranked by the gold each point of Favor costs. Click Crate or Per Favor to sort.
