@@ -6,7 +6,7 @@ An unofficial companion add-on for [Auctionator](https://www.curseforge.com/wow/
 
 **Highly customisable:** most features can be turned on or off in the options, so you only get the parts you want.
 
-The add-on adds one **Profiteer** tab to the auction house, with **Vendor Deals**, **Crafting** and **Mat Sniper** as tabs inside it.
+The add-on adds one **Profiteer** tab to the auction house, with **Vendor Deals**, **Crafting**, **Mat Sniper**, **Merchant's Favor** and **Writs** as tabs inside it.
 
 ## Vendor Deals
 
@@ -60,6 +60,29 @@ A shopping list for crafting materials that get listed far below their usual pri
 - Add items with the search bar: type a name and pick it from the list that appears, or click the bar and Shift+click an item. Set the most you'll pay for each unit in its gold, silver and copper boxes (for example 4 silver for Runecloth), and optionally how many you want in **To buy**. It counts down as you buy, and the item is done at 0. Untick an item to keep it on the list without sniping it: fewer ticked items are each checked more often, which matters when cheap listings sell within seconds.
 - Press **Start sniping**: the add-on searches just the items on your list, over and over, until something is at or below your price. Then one press of the button, or the **Buy** key binding, buys every unit under your price at once. WoW needs a press for each purchase, so it can't buy entirely on its own.
 - The price is checked again before every purchase, so it never pays more than your limit. If some of the cheap ones sell first (12 seen, 10 left), it buys the 10 that are left. Purchases count towards the max spend per session.
+- A line under the list shows how much you've sniped this session and all time, with a rough profit and ROI: what the mats would sell for at the going rate, after the auction house's 5%, against what you paid. Item tooltips show how many of that item you've sniped and the average price.
+- The **Keybinds** button takes you to the key bindings, to put Buy on a key you can press quickly.
+- **Grab single units (experimental)**: also catches cheap single listings between checks. Off by default; try it if you keep missing deals.
+
+## Merchant's Favor
+
+Ranks every Waylaid Crate by what a point of Merchant's Favor costs, so you know which crates to buy and fill.
+
+![The Merchant's Favor tab: Waylaid Crates with their cheapest fill, ranked by gold per Favor](https://raw.githubusercontent.com/Havokzz/Auctionator_VendorSniper/main/media/screenshots/merchants-favor.png)
+
+- For each crate: its auction house price, the cheapest bundle that fills it (from the auction house or a vendor), the total, and the gold **per Favor**.
+- Click **Crate** or **Per Favor** to sort by them. Hover a crate to see every bundle that fills it and what each costs; click it to search the crate and its fill in Auctionator.
+- Crates nobody is selling show what the fill alone costs per Favor, for a crate you already have.
+- Favor per crate is from player reports, as Blizzard doesn't publish it.
+
+## Craftsman's Writs
+
+The **Writs** tab ranks Craftsman's Writ orders by what a point of supply faction reputation costs, counting the coin from the Coin Pouch.
+
+![The Writs tab: writ orders with their zone, reputation and gold per reputation](https://raw.githubusercontent.com/Havokzz/Auctionator_VendorSniper/main/media/screenshots/craftsman-writs.png)
+
+- For each order: the zone where it's handed in, the reputation, the order's auction house price, the cheapest way to get the item it asks for (auction house, vendor, or crafting it yourself), the Coin Pouch, and the gold **per rep**. A green + means the coin pays more than the order costs.
+- Run **Update prices** once so the add-on learns the items the orders ask for. Each order counts once a day.
 
 ## Merchants
 
