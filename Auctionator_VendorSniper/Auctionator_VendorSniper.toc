@@ -29,6 +29,7 @@ Recipes.lua
 Crafting.lua
 Favor.lua
 Writs.lua
+Darkmoon.lua
 Inventory.lua
 Tooltip.lua
 DisenchantClick.lua
@@ -39,6 +40,7 @@ UI\CraftingTab.lua
 UI\MaterialsTab.lua
 UI\FavorTab.lua
 UI\WritsTab.lua
+UI\DarkmoonTab.lua
 UI\ProfessionsWindow.lua
 UI\ProfitsWindow.lua
 UI\Tabs.lua

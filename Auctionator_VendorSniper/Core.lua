@@ -221,6 +221,10 @@ SlashCmdList.VENDORSNIPER = function(input)
     VS.UI.ToggleProfits()
   elseif command == "shoplog" then
     VS.Shop.SetLog(rest:lower())
+  elseif command == "diplomat" then
+    VS.Darkmoon.ReportBonus() -- what the reputation bonus detection finds (hidden)
+  elseif command == "darkmoontest" then
+    VS.Darkmoon.SelfTest() -- the planner's test cases (hidden: for checking the add-on)
   elseif command == "probe" then
     VS.Shop.SetProbe(rest:lower())
   elseif command == "session" then

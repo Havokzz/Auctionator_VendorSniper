@@ -150,6 +150,7 @@ local VIEWS = {
   { key = "materials", label = "Mat Sniper", title = "Profiteer: Mat Sniper" },
   { key = "favor", label = "Merchant's Favor", title = "Profiteer: Merchant's Favor" },
   { key = "writs", label = "Writs", title = "Profiteer: Craftsman's Writs" },
+  { key = "darkmoon", label = "Darkmoon", title = "Profiteer: Darkmoon Faire Tickets" },
 }
 
 local container -- the frame the auction house tab shows; holds the inner tabs and both panels
@@ -254,6 +255,7 @@ local function CreateContainer()
     materials = UI.CreateMaterialsTab(container),
     favor = UI.CreateFavorTab(container),
     writs = UI.CreateWritsTab(container),
+    darkmoon = UI.CreateDarkmoonTab(container),
   }
   for key, create in pairs(extraPanels) do
     local ok, panel = pcall(create, container, VS)
