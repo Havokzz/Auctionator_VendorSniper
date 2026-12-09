@@ -11,13 +11,13 @@ local STALE_DAYS = 2 -- order prices at least this old are greyed out
 
 -- Columns, anchored from the right edge
 local COLUMNS = {
-  { key = "perRep", header = "Per rep", width = 70, right = -8 },
+  { key = "perRep", header = "Per rep", width = 70, right = -8, sort = "perRep" },
   { key = "cost", header = "Net cost", width = 80, right = -82 },
   { key = "coin", header = "Coin", width = 56, right = -166 },
   { key = "item", header = "Item", width = 104, right = -226 },
   { key = "order", header = "Order", width = 80, right = -334 },
   { key = "rep", header = "Rep", width = 30, right = -418 },
-  { key = "zone", header = "Zone", width = 112, right = -452 },
+  { key = "zone", header = "Zone", width = 112, right = -452, sort = "zone" },
 }
 local NAME_RIGHT = -568
 local TIER_LETTER = { journeyman = "J", expert = "E", artisan = "A" }
@@ -40,6 +40,52 @@ local function PerRep(value, color)
   return color .. VS.FormatMoney(copper) .. "|r"
 end
 
+-- Sorting by a clickable column header (VendorSniperDB.writsSort = { key, descending }): the cost per
+-- reputation (the default), or the zone, so every order for one zone can be bought together (cheapest per
+-- reputation first within a zone). Orders this character has done always go last.
+local function PerRepValue(row)
+  return row.perRep or (row.ownPerRep and row.ownPerRep + 1e12) -- "*" rows after the ones with an order price
+end
+
+local function SortRows(rows)
+  local sort = VendorSniperDB.writsSort or {}
+  local key, descending = sort.key or "perRep", sort.descending
+  table.sort(rows, function(a, b)
+    if a.done ~= b.done then
+      return b.done
+    end
+    if key == "zone" and a.zone ~= b.zone then
+      if (a.zone ~= nil) ~= (b.zone ~= nil) then
+        return a.zone ~= nil
+      end
+      if descending then
+        return a.zone > b.zone
+      end
+      return a.zone < b.zone
+    end
+    local x, y = PerRepValue(a), PerRepValue(b)
+    if (x ~= nil) ~= (y ~= nil) then
+      return x ~= nil
+    end
+    if x and x ~= y then
+      if descending and key == "perRep" then
+        return x > y
+      end
+      return x < y
+    end
+    return a.name < b.name
+  end)
+  return rows
+end
+
+-- Money you pay in red, money you get back in green (with a +).
+local function Net(copper)
+  if copper < 0 then
+    return GREEN .. "+" .. VS.FormatMoney(-copper) .. "|r"
+  end
+  return RED .. VS.FormatMoney(copper) .. "|r"
+end
+
 -- Rows -------------------------------------------------------------------------------------------
 
 local function ShowRowTooltip(row)
@@ -53,26 +99,27 @@ local function ShowRowTooltip(row)
   GameTooltip:AddLine(" ")
   local orderText = GREY .. "not seen|r"
   if data.order then
-    orderText = Money(data.order) .. (data.age and (" (%dd ago)"):format(data.age) or "")
+    orderText = RED .. Money(data.order) .. "|r" .. (data.age and (" (%dd ago)"):format(data.age) or "")
   end
   GameTooltip:AddDoubleLine("The order on the auction house", orderText, 1, 1, 1, 1, 1, 1)
   if data.item then
     local via = data.via == "craft" and "crafted by you" or data.via
-    GameTooltip:AddDoubleLine(("%d %s (%s)"):format(data.amount, data.name, via), Money(data.item), 1, 1, 1, 1, 1, 1)
+    GameTooltip:AddDoubleLine(("%d %s (%s)"):format(data.amount, data.name, via), RED .. Money(data.item) .. "|r",
+      1, 1, 1, 1, 1, 1)
   elseif not data.itemID then
     GameTooltip:AddLine("Item not known yet: Update prices (a scan) teaches the add-on what's on sale.", 1, 0.5, 0.5,
       true)
   else
     GameTooltip:AddLine("No price for the item yet.", 1, 0.5, 0.5)
   end
-  GameTooltip:AddDoubleLine("Coin Pouch (about)", "-" .. Money(data.coin), 1, 1, 1, 0.25, 1, 0.25)
+  GameTooltip:AddDoubleLine("Coin Pouch (about)", GREEN .. "+" .. Money(data.coin) .. "|r", 1, 1, 1, 1, 1, 1)
   GameTooltip:AddLine(" ")
   if data.perRep then
-    GameTooltip:AddDoubleLine(("Per reputation (%s / %d)"):format(Money(data.cost), data.rep),
-      PerRep(data.perRep, ""), 1, 0.82, 0, 1, 1, 1)
+    GameTooltip:AddDoubleLine(("Per reputation (%s / %d)"):format(Net(data.cost), data.rep),
+      PerRep(data.perRep, RED), 1, 0.82, 0, 1, 1, 1)
   end
   if data.ownPerRep then
-    GameTooltip:AddDoubleLine("With an order you already have", PerRep(data.ownPerRep, ""), 1, 1, 1, 1, 1, 1)
+    GameTooltip:AddDoubleLine("With an order you already have", PerRep(data.ownPerRep, RED), 1, 1, 1, 1, 1, 1)
   end
   if data.done then
     GameTooltip:AddLine("This character has done this order already: it gives nothing again.", 1, 0.5, 0.5, true)
@@ -199,12 +246,54 @@ function UI.CreateWritsTab(parent)
   local headerName = UI.Text(panel, "GameFontNormalSmall")
   headerName:SetPoint("TOPLEFT", 30, -38)
   headerName:SetText("Order")
+  local Refresh -- defined below
+  local sortHeaders = {}
+  local function UpdateHeaders()
+    local sort = VendorSniperDB.writsSort or {}
+    for key, header in pairs(sortHeaders) do
+      if (sort.key or "perRep") == key then
+        header.text:SetText(("|cffffffff%s %s|r"):format(header.label, sort.descending and "v" or "^"))
+      else
+        header.text:SetText(header.label)
+      end
+    end
+  end
   for _, column in ipairs(COLUMNS) do
     local header = UI.Text(panel, "GameFontNormalSmall", "RIGHT")
     header:SetWidth(column.width)
     header:SetPoint("TOPRIGHT", panel, "TOPRIGHT", column.right - 20, -38)
     header:SetText(column.header)
+    if column.sort then
+      -- click to sort by this column; click again to reverse
+      local button = CreateFrame("Button", nil, panel)
+      button:SetAllPoints(header)
+      button.text, button.label = header, column.header
+      sortHeaders[column.sort] = button
+      button:SetScript("OnClick", function()
+        local sort = VendorSniperDB.writsSort or {}
+        if (sort.key or "perRep") == column.sort then
+          sort.descending = not sort.descending
+        else
+          sort.key, sort.descending = column.sort, false
+        end
+        VendorSniperDB.writsSort = sort
+        UpdateHeaders()
+        Refresh()
+      end)
+      button:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        if column.sort == "zone" then
+          GameTooltip:SetText("Click to group the orders by zone, so you can buy a zone's orders together;"
+            .. " again to reverse.", 1, 1, 1, 1, true)
+        else
+          GameTooltip:SetText("Click to sort by " .. column.header:lower() .. "; again to reverse.")
+        end
+        GameTooltip:Show()
+      end)
+      button:SetScript("OnLeave", GameTooltip_Hide)
+    end
   end
+  UpdateHeaders()
 
   local listArea = CreateFrame("Frame", nil, panel)
   listArea:SetPoint("TOPLEFT", 0, -54)
@@ -228,8 +317,8 @@ function UI.CreateWritsTab(parent)
   hint:SetText("J/E/A = Journeyman/Expert/Artisan. Item: (c) crafted by you, (v) from a vendor. Green + = the coin"
     .. " pays more than it costs. * No order seen: per rep with an order you already have. Faded: done already.")
 
-  local function Refresh()
-    scrollBox:SetDataProvider(CreateDataProvider(Writs.GetRows()), ScrollBoxConstants.RetainScrollPosition)
+  function Refresh()
+    scrollBox:SetDataProvider(CreateDataProvider(SortRows(Writs.GetRows())), ScrollBoxConstants.RetainScrollPosition)
   end
 
   local refreshPending = false
