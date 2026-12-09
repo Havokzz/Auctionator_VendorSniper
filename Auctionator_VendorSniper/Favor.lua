@@ -9,7 +9,8 @@ local _, VS = ...
 --
 -- The crates and bundles are from method.gg's guide (with wowhead item IDs, Nov 2026). The Favor per crate is
 -- from players' reports on outof.games (Blizzard doesn't publish it): gathered goods 5/10/15/20 and crafted
--- goods 10/20/30/40 by tier; the Artisan ones weren't confirmed yet ("expected").
+-- goods 10/20/30/40 by tier. Confirmed in game (Dec 2026): crafted (green) Expert 30 and Artisan 40; the Artisan
+-- gathered (white) crates' 20 still isn't ("expected").
 
 VS.Favor = {}
 local Favor = VS.Favor
@@ -84,14 +85,30 @@ function Favor.GetRows()
     local itemID, name, tier, kind, list = crate[1], crate[2], crate[3], crate[4], crate[5]
     local row = {
       itemID = itemID, name = name, tier = tier, level = LEVELS[tier], favor = kind[tier],
-      expected = tier == "artisan", crate = VS.Prices.Auction(itemID), age = VS.Prices.AgeDays(itemID), fills = {},
+      expected = tier == "artisan" and kind == GATHERED, crate = VS.Prices.Auction(itemID), age = VS.Prices.AgeDays(itemID), fills = {},
     }
+    -- checked just now (a click checks before it searches): the real listings beat Auctionator's lowest price
+    local liveCrate = VS.Listings.Fresh(itemID)
+    if liveCrate then
+      local cheapest = liveCrate.units[1]
+      row.crate, row.crateNone, row.liveAt = cheapest and cheapest[1] or nil, cheapest == nil, liveCrate.at
+    end
     for _, fill in ipairs(list) do
       local price, source, buyer = VS.Prices.Cheapest(fill[1])
-      row.fills[#row.fills + 1] = {
+      local entry = {
         itemID = fill[1], amount = fill[2], cost = price and math.floor(price * fill[2] + 0.5), source = source,
         buyer = buyer,
       }
+      -- the whole amount from the listings, cheapest first (a single cheap lure won't cover 20); nil when fewer
+      -- are listed. Vendor prices are fixed: never checked.
+      local live = source ~= "vendor" and VS.Listings.Fresh(fill[1])
+      if live then
+        local cost, listed = VS.Listings.Cost(fill[1], fill[2])
+        entry.cost, entry.live, entry.source = cost and math.floor(cost + 0.5) or nil, true, "AH"
+        entry.short = cost == nil and (listed or live.total) or nil
+        row.liveAt = math.max(row.liveAt or 0, live.at)
+      end
+      row.fills[#row.fills + 1] = entry
     end
     table.sort(row.fills, function(a, b)
       if (a.cost ~= nil) ~= (b.cost ~= nil) then
@@ -122,6 +139,97 @@ function Favor.GetRows()
     return (a.fillPerFavor or 0) < (b.fillPerFavor or 0)
   end)
   return rows
+end
+
+-- A click on a crate: first checks the live listings of the crate and its cheapest fill (a few seconds), as
+-- the lowest listing can be a single cheap "lure" that won't cover a whole fill. If the cheapest fill turns out
+-- dearer than another, that one is checked too. When the real cost per Favor is more than 5% worse, the crate
+-- moves to its real place in the list (onChanged refreshes it) and chat says why, instead of opening the
+-- search; otherwise, or when the prices were checked moments ago, the search opens.
+local WORSE = 1.05
+local RECHECK = 120 -- seconds: a click within this long of a check uses it
+
+local function Find(rows, itemID)
+  for rank, row in ipairs(rows) do
+    if row.itemID == itemID then
+      return row, rank
+    end
+  end
+end
+
+local function ItemText(itemID)
+  local _, link = C_Item.GetItemInfo(itemID)
+  return link or ("item " .. itemID)
+end
+
+local function Money(copper)
+  return copper and VS.FormatMoney(math.floor(copper + 0.5)) or "?"
+end
+
+function Favor.Open(clicked, onChanged)
+  if VS.Scan.IsReceiving() then
+    VS.Print("wait until the scan reaches 95%, then click again (a search now would break the scan).")
+    return
+  end
+  if VS.Listings.Status() then
+    VS.Print("a price check is already running: one moment.")
+    return
+  end
+  local before = clicked
+  local announced = false
+  local function Step()
+    local rows = Favor.GetRows()
+    local now, rank = Find(rows, before.itemID)
+    local check = {}
+    if not VS.Listings.Fresh(now.itemID, RECHECK) then
+      check[#check + 1] = now.itemID
+    end
+    local fill = now.fill
+    if fill and fill.source ~= "vendor" and not VS.Listings.Fresh(fill.itemID, RECHECK) then
+      check[#check + 1] = fill.itemID
+    end
+    if #check > 0 then
+      if not announced then
+        announced = true
+        VS.Print("checking the live prices of %s before searching...", now.name)
+      end
+      VS.Listings.Check(check, nil, function(finished)
+        if finished then
+          Step()
+        end
+      end)
+      return
+    end
+    if onChanged then
+      onChanged() -- the prices just checked (and maybe a new order)
+    end
+    if not now.perFavor then
+      local why = now.crateNone and "no crate is listed right now"
+        or "none of its fills can be bought in full right now"
+      VS.Print("%s: %s.", now.name, why)
+      return
+    end
+    if before.perFavor and now.perFavor > before.perFavor * WORSE then
+      local reasons = {}
+      if before.crate and now.crate and now.crate > before.crate * WORSE then
+        reasons[#reasons + 1] = ("the crate costs %s, not %s"):format(Money(now.crate), Money(before.crate))
+      end
+      local old, new = before.fill, now.fill
+      if old and new and new.itemID ~= old.itemID then
+        reasons[#reasons + 1] = ("%d %s cost more than the listing showed, so the cheapest fill is now %d %s (%s)")
+          :format(old.amount, ItemText(old.itemID), new.amount, ItemText(new.itemID), Money(new.cost))
+      elseif old and new and new.cost > old.cost * WORSE then
+        reasons[#reasons + 1] = ("%d %s cost %s from today's listings, not %s (the cheapest listing was a lure)")
+          :format(new.amount, ItemText(new.itemID), Money(new.cost), Money(old.cost))
+      end
+      VS.Print("%s wasn't as cheap as it looked: %s. Now %s per Favor, not %s: moved down to #%d. Click it again"
+        .. " to search it anyway.", now.name, #reasons > 0 and table.concat(reasons, "; ") or "prices went up",
+        Money(now.perFavor), Money(before.perFavor), rank)
+      return
+    end
+    Favor.Search(now)
+  end
+  Step()
 end
 
 -- Opens Auctionator's Shopping tab with a search for the crate and its cheapest bundle (the auction house

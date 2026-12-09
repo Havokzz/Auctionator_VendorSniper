@@ -27,6 +27,7 @@ Shop.lua
 MerchantBuy.lua
 Recipes.lua
 Crafting.lua
+Listings.lua
 Favor.lua
 Writs.lua
 Darkmoon.lua

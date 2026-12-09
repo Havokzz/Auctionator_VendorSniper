@@ -22,6 +22,7 @@ local COLUMNS = {
 local NAME_RIGHT = -584
 
 local GREY = "|cff808080"
+local RefreshList -- the tab's refresh, set when it's made (a click's price check re-sorts the list)
 local GREEN, RED = "|cff40ff40", "|cffff5050"
 
 -- Sorting by a clickable column header (VendorSniperDB.favorSort = { key, descending }): the crate's price, or
@@ -93,7 +94,7 @@ local function ShowRowTooltip(row)
       1, 1, 1, 1, 1, 1)
   end
   if data.expected then
-    GameTooltip:AddLine("Artisan crates' Favor isn't confirmed by players yet.", 0.6, 0.6, 0.6, true)
+    GameTooltip:AddLine("Artisan gathered crates' Favor (20) isn't confirmed in game yet.", 0.6, 0.6, 0.6, true)
   end
   GameTooltip:AddLine("Click to search the crate and its cheapest fill in Auctionator's Shopping tab.", 0.6, 0.8, 1,
     true)
@@ -119,7 +120,11 @@ local function BuildRow(row)
   end
   row:SetScript("OnClick", function(self)
     if self.data then
-      Favor.Search(self.data)
+      Favor.Open(self.data, function()
+        if RefreshList then
+          RefreshList()
+        end
+      end)
     end
   end)
   row:SetScript("OnEnter", ShowRowTooltip)
@@ -136,8 +141,13 @@ local function InitRow(row, data)
   row.icon:SetTexture(C_Item.GetItemIconByID(data.itemID))
   row.name:SetText(data.name)
   row.favor:SetText(data.favor .. (data.expected and (GREY .. "?|r") or ""))
-  row.age:SetText(data.age and ((data.age >= STALE_DAYS and GREY or "") .. data.age .. "d|r") or "")
-  row.crate:SetText(data.crate and VS.FormatMoney(data.crate) or (GREY .. "not seen|r"))
+  if data.liveAt then
+    row.age:SetText(GREEN .. "now|r") -- checked moments ago (a click checks the live prices)
+  else
+    row.age:SetText(data.age and ((data.age >= STALE_DAYS and GREY or "") .. data.age .. "d|r") or "")
+  end
+  row.crate:SetText(data.crate and VS.FormatMoney(data.crate) or (GREY .. (data.crateNone and "none listed"
+    or "not seen") .. "|r"))
   local fill = data.fill
   if fill then
     row.fillName:SetText(("%d %s%s"):format(fill.amount, ItemName(fill.itemID),
@@ -277,6 +287,7 @@ function UI.CreateFavorTab(parent)
   function Refresh()
     scrollBox:SetDataProvider(CreateDataProvider(SortRows(Favor.GetRows())), ScrollBoxConstants.RetainScrollPosition)
   end
+  RefreshList = Refresh
 
   -- several events can come at once; recalculate once
   local refreshPending = false
