@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.4.0
+
+- New: Darkmoon tab. The cheapest way to buy Darkmoon Prize Tickets on the auction house: every turn-in item ranked by gold per ticket, the cheapest one you can use highlighted, and tiers locked by your level or reputation greyed out.
+- Darkmoon tab: pick a goal (the Storage Box, an epic neck or trinket, or any number of tickets) and it plans the cheapest mix of turn-ins, in the order to hand them in, minus the tickets and items you already have. Search the plan sends it all to Auctionator.
+- Darkmoon tab: Update prices checks just the turn-in items, so it's quick, and prices the plan from what's really listed.
+- Darkmoon tab: counts the Diplomat legacy talent's extra reputation, which closes each tier sooner.
+- New: Mat Sniper profits. A Profits button on the Mat Sniper tab shows your sniping profit by day, with a graph, and the profit per sniped item.
+- Merchant's Favor: clicking a crate checks its live prices first. If a cheap "lure" listing made it look better than it is, it moves to its real place and chat says why.
+- Fixed: for some players, Mat Sniper kept retrying a blocked price check every 10 seconds instead of waiting for your key press.
+- Mat Sniper: numbers in the price boxes no longer touch the box's edge.
+
 ## 2.3.1
 
 - Fixed: item IDs for the Writs tab, so it now finds the item each order asks for and shows its price and the cost per reputation. Before, many showed "not known" even when the item was on sale.
