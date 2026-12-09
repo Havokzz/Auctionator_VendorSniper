@@ -552,6 +552,12 @@ local function AutoQuote()
   C_AuctionHouse.StartCommoditiesPurchase(offer.entry.itemID, offer.quantity)
   if state == Shop.QUOTING then
     After(QUOTE_TIMEOUT, function()
+      -- no answer at all to a quote asked for without a press: as good as blocked, even when the game didn't
+      -- say so. Ask for a press from now on, so it can't go round asking unanswered for good.
+      if autoQuoting and not VendorSniperDB.shopStartNeedsPress then
+        VendorSniperDB.shopStartNeedsPress = true
+        Log("no answer to a quote without a press: asking for a press from now on")
+      end
       CancelQuote()
       Recheck(offer.entry)
     end)
@@ -593,6 +599,8 @@ local function Bought(quantity, paid)
   end
   VendorSniperDB.shopBought[entry.itemID] = total
   sessionSpent = sessionSpent + paid
+  -- by day and by item too, for the Profits window's Mat Sniper view
+  VS.Profits.BookSnipe(entry.itemID, quantity, paid, each and math.floor(each * quantity) or nil)
   Log("market value %s each", tostring(each))
   if entry.toBuy then
     entry.toBuy = math.max(0, entry.toBuy - quantity)
@@ -941,8 +949,9 @@ local function OnEvent(_, event, ...)
   elseif event == "ADDON_ACTION_BLOCKED" or event == "ADDON_ACTION_FORBIDDEN" then
     -- the game wants a press for the quote too: remember it, and wait for the press
     local addon, func = ...
-    if addon == VS.name and tostring(func):find("StartCommoditiesPurchase") and autoQuoting
-      and state == Shop.QUOTING then
+    -- any block of ours during an automatic quote: some games report the function as "UNKNOWN()" (a player's
+    -- log, Dec 2026), and matching the name left Mat Sniper quoting, blocked, every 10 seconds for good
+    if addon == VS.name and autoQuoting and state == Shop.QUOTING then
       VendorSniperDB.shopStartNeedsPress = true
       autoQuoting = false
       Log("BLOCKED %s: the game wants a press to start a purchase; asking for one from now on", tostring(func))

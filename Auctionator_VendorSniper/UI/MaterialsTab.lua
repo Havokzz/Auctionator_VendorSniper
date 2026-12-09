@@ -75,6 +75,9 @@ local function MoneyInput(parent, OnChanged)
     box:SetNumeric(true)
     box:SetMaxLetters(coin.letters)
     box:SetJustifyH("RIGHT")
+    -- the digits ran into the box's right edge (a "1" was hard to see): room on the right, in the same font as
+    -- every other box
+    box:SetTextInsets(0, 6, 0, 0) -- ("99" still fits the 24-wide silver and copper boxes)
     if previous then
       box:SetPoint("LEFT", previous, "RIGHT", 8, 0)
     else
@@ -329,9 +332,24 @@ function UI.CreateMaterialsTab(parent)
     GameTooltip:Hide()
   end)
 
+  -- Profits: the Profits window on its Mat Sniper view (profit by day, and per sniped item)
+  local profits = UI.Button(panel, "Profits", 80, 22)
+  profits:SetPoint("RIGHT", keybinds, "LEFT", -6, 0)
+  profits:SetScript("OnClick", function()
+    UI.ToggleProfits("sniper")
+  end)
+  profits:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
+    GameTooltip:SetText("Profits")
+    GameTooltip:AddLine("What your snipes earned: a rough profit by day, with a graph, and the profit per sniped"
+      .. " item. Vendor Deals' profits are a button away in the same window.", 1, 1, 1, true)
+    GameTooltip:Show()
+  end)
+  profits:SetScript("OnLeave", GameTooltip_Hide)
+
   local help = UI.Text(panel, "GameFontHighlightSmall")
   help:SetPoint("LEFT", search, "RIGHT", 16, 0)
-  help:SetPoint("RIGHT", keybinds, "LEFT", -10, 0)
+  help:SetPoint("RIGHT", profits, "LEFT", -10, 0)
   help:SetWordWrap(true)
   help:SetText("Start sniping: your list is checked over and over. When something is under your price, press"
     .. " the button (or the Buy key) to buy it.")

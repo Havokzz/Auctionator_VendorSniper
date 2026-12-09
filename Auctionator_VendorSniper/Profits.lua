@@ -89,6 +89,48 @@ local function Book(method, link, quantity, cost, value, unpriced, itemID)
   VS.Fire("PROFITS_CHANGED")
 end
 
+-- Mat Sniper ---------------------------------------------------------------------------------------
+-- Every snipe by day and by item, for the Profits window's Mat Sniper view (the all-time totals per item are
+-- Shop.lua's VendorSniperDB.shopBought). Its rough profit is the Mat Sniper tab's: the market value (the going
+-- rate above your max when it was bought) less the auction house's 5%, minus what it cost; 0 when no market
+-- value was known. Recorded from 2.4.
+-- VendorSniperDB.snipeProfits = { days = { ["2026-12-10"] = { profit, spent, count,
+--   items = { [itemID] = { units, spent, worth, valuedPaid } } } } }
+local AH_CUT = 0.95
+
+local function Snipes()
+  VendorSniperDB.snipeProfits = VendorSniperDB.snipeProfits or { days = {} }
+  return VendorSniperDB.snipeProfits
+end
+
+-- worth: the market value of the units bought, or nil when none was known.
+function Profits.BookSnipe(itemID, quantity, paid, worth)
+  local data = Snipes()
+  local key = Profits.DayKey()
+  local day = data.days[key] or { profit = 0, spent = 0, count = 0, items = {} }
+  data.days[key] = day
+  day.profit = day.profit + (worth and math.floor(worth * AH_CUT - paid) or 0)
+  day.spent, day.count = day.spent + paid, day.count + quantity
+  local item = day.items[itemID] or { units = 0, spent = 0, worth = 0, valuedPaid = 0 }
+  day.items[itemID] = item
+  item.units, item.spent = item.units + quantity, item.spent + paid
+  if worth then
+    item.worth, item.valuedPaid = item.worth + worth, item.valuedPaid + paid
+  end
+  VS.Fire("PROFITS_CHANGED")
+end
+
+-- A day's snipes: { profit, spent, count, items }, or nil.
+function Profits.SnipeDay(key)
+  return Snipes().days[key]
+end
+
+-- Forgets the snipe history (the Mat Sniper tab's all-time totals stay).
+function Profits.ClearSnipes()
+  VendorSniperDB.snipeProfits = nil
+  VS.Fire("PROFITS_CHANGED")
+end
+
 -- Gear waiting to be disenchanted ----------------------------------------------------------------
 
 local function Waiting(create)
