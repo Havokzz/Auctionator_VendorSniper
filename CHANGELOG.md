@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.5.0
+
+- Disenchant values checked against real Forever disenchant results and corrected: green weapons of item level 21–30, shard chances, low-level blues, some blues that disenchant like greens, and epics' Nexus Crystals.
+- Craftsman's Writs: updated for the December 8 hotfix (new reputation and Coin Pouch amounts). Orders you've already done on a character are faded out at the bottom.
+- Mat Sniper: profit uses the item's usual price, so a flooded market no longer makes snipes look worse than they are.
+- Gear in an equipment set no longer gets the vendor coin icon and is never auto-sold.
+- Fixed: an error in the Profits window when switching views during a Mat Sniper scan.
+
 ## 2.4.0
 
 - New: Darkmoon tab. The cheapest way to buy Darkmoon Prize Tickets on the auction house: every turn-in item ranked by gold per ticket, the cheapest one you can use highlighted, and tiers locked by your level or reputation greyed out.
