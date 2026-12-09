@@ -5,12 +5,13 @@ local _, VS = ...
 -- A Sealed Journeyman's/Expert's/Artisan's Writ opens into a random order of its tier: deliver the crafted
 -- item it names to its customer for reputation with your side's supply faction (Azeroth Commerce Authority /
 -- Durotar Supply and Logistics) and a Coin Pouch. Orders and sealed writs are both sold on the auction house.
--- Each order is a daily quest: the same order counts once a day, different orders don't share a cap.
+-- Since the 8 Dec 2026 hotfix each order is a one-time quest: it counts once per character.
 --
 -- The orders, customers and zones are from conquestcapped.com's guide (updated 15 Nov 2026); it knows 44 of
--- 44 Journeyman, 60 of 60 Expert (6 without a customer) and 16 of 45 Artisan orders. Reputation per order
--- (75 / 125 / 200) and the Coin Pouch (Journeyman about 22-45 silver, Expert 50-90, Artisan about 75
--- on average) are from the same page; the coin is counted at the middle of its range.
+-- 44 Journeyman, 60 of 60 Expert (6 without a customer) and 16 of 45 Artisan orders. Reputation and coin are
+-- from the 8 Dec 2026 hotfix: 175 / 225 / 300 reputation, and a Coin Pouch of up to 1 gold / 2g 50s / 6 gold.
+-- A pouch is random below that; turn-ins have given 72-90% of the top (Expert: 2g 06s and 2g 29s after the
+-- hotfix, 72s and 88s of 1 gold before), so the coin is counted at 80% of the top.
 --
 -- The guide names the crafted item but not its item ID, so it's learned in game by name: from the item cache
 -- (an Update prices scan loads every item on sale) and from recipes you know; learned IDs are kept in
@@ -20,9 +21,9 @@ VS.Writs = {}
 local Writs = VS.Writs
 
 local TIERS = {
-  journeyman = { rep = 75, coin = 3350, label = "Journeyman" },
-  expert = { rep = 125, coin = 7000, label = "Expert" },
-  artisan = { rep = 200, coin = 7500, label = "Artisan" },
+  journeyman = { rep = 175, coin = 8000, label = "Journeyman" },
+  expert = { rep = 225, coin = 20000, label = "Expert" },
+  artisan = { rep = 300, coin = 48000, label = "Artisan" },
 }
 
 -- { order item ID, crafted item name, tier, customer, zone, amount (when not 1) }
@@ -411,10 +412,67 @@ local function CraftCosts()
   return costs
 end
 
+-- Each order's quest ("Craftsman's Writ: <item>"), by the crafted item's name, so the game can say whether this
+-- character has done it (orders are one-time quests). From Wowhead's Forever quest list, Dec 2026: all 150,
+-- including Artisan orders the order list above doesn't have yet.
+local QUEST_IDS = {
+  ["Advanced Target Dummy"] = 94281, ["Arcanite Skeleton Key"] = 94332, ["Azure Silk Hood"] = 94249,
+  ["Barbaric Gloves"] = 94245, ["Big Bronze Bomb"] = 94236, ["Big Bronze Knife"] = 94227, ["Big Voodoo Mask"] = 94300,
+  ["Big Voodoo Robe"] = 94301, ["Black Mageweave Vest"] = 94310, ["Blue Glittering Axe"] = 94272,
+  ["Blue Overalls"] = 94248, ["Catseye Draught"] = 94260, ["Catseye Ultra Goggles"] = 94284,
+  ["Cenarion Herb Bag"] = 94357, ["Chimeric Vest"] = 94348, ["Cindercloth Robe"] = 94314, ["Colorful Kilt"] = 94253,
+  ["Comfortable Leather Hat"] = 94292, ["Crafted Solid Shot"] = 94237, ["Craftsman's Monocle"] = 94282,
+  ["Crimson Silk Robe"] = 94306, ["Dark Iron Bomb"] = 94291, ["Dark Leather Shoulders"] = 94244,
+  ["Dark Leather Tunic"] = 94241, ["Darkrune Gauntlets"] = 94330, ["Distilled Firewater"] = 94324,
+  ["Draught of Detect Demon"] = 94319, ["Draught of Water Breathing"] = 94219, ["Dreamless Sleep Potion"] = 94317,
+  ["Dusky Bracers"] = 94294, ["Earthen Silk Belt"] = 94315, ["Ebon Shiv"] = 94333, ["Elixir of Agility"] = 94266,
+  ["Elixir of Defense"] = 94218, ["Elixir of Lesser Agility"] = 94216, ["Elixir of Ogre's Strength"] = 94004,
+  ["Elixir of Wisdom"] = 94212, ["Enchanted Mageweave Pouch"] = 94308, ["Explosive Sheep"] = 94230,
+  ["Felcloth Boots"] = 94356, ["Field Repair Bot 74A"] = 94339, ["Fine Leather Pants"] = 94239,
+  ["Fire Goggles"] = 94287, ["Fire Protection Potion"] = 94263, ["Flash Bomb"] = 94286,
+  ["Flask of Chromatic Resistance"] = 94321, ["Free Action Potion"] = 94215, ["Frost Protection Potion"] = 94256,
+  ["Frostsaber Boots"] = 94351, ["Ghostweave Vest"] = 94359, ["Gift of Arthas"] = 94320,
+  ["Gnomish Alarm-O-Bot"] = 94337, ["Gnomish Universal Remote"] = 94235, ["Goblin Jumper Cables XL"] = 94338,
+  ["Goblin Land Mine"] = 94283, ["Goblin Rocket Fuel"] = 94265, ["Golden Rod"] = 94221, ["Golden Scale Coif"] = 94274,
+  ["Golden Scale Gauntlets"] = 94278, ["Gordok Ogre Suit"] = 94344, ["Great Rage Potion"] = 94261,
+  ["Greater Adept's Robe"] = 94254, ["Greater Fire Protection Potion"] = 94318, ["Green Iron Boots"] = 94228,
+  ["Green Iron Gauntlets"] = 94226, ["Green Lens"] = 94335, ["Guardian Cloak"] = 94293,
+  ["Gyromatic Micro-Adjuster"] = 94289, ["Heavy Bronze Mace"] = 94224, ["Heavy Leather Ball"] = 94238,
+  ["Heavy Mithril Axe"] = 94279, ["Heavy Quiver"] = 94243, ["Heavy Scorpid Helm"] = 94349,
+  ["Herbalist's Gloves"] = 94240, ["Huge Thorium Battleaxe"] = 94331, ["Imperial Plate Chest"] = 94329,
+  ["Inlaid Mithril Cylinder"] = 94269, ["Iridescent Hammer"] = 94222, ["Lesser Invisibility Potion"] = 94257,
+  ["Lesser Mana Potion"] = 94213, ["Lesser Stoneshield Potion"] = 94258, ["Lesser Troll's Blood Elixir"] = 94217,
+  ["Lesser Wizard's Robe"] = 94247, ["Lifelike Mechanical Toad"] = 94336, ["Limited Invulnerability Potion"] = 94322,
+  ["Mageweave Bag"] = 94304, ["Major Rejuvenation Potion"] = 94323, ["Mana Potion"] = 94262,
+  ["Masterwork Target Dummy"] = 94334, ["Mechanical Dragonling"] = 94280, ["Mechanical Repair Kit"] = 94290,
+  ["Minor Recombobulator"] = 94232, ["Mithril Frag Bomb"] = 94288, ["Mithril Spurs"] = 94328,
+  ["Moonsight Rifle"] = 94231, ["Moonsteel Broadsword"] = 94273, ["Nature Protection Potion"] = 94259,
+  ["Nightscape Shoulders"] = 94299, ["Orange Martial Shirt"] = 94312, ["Orcish War Leggings"] = 94327,
+  ["Ornate Mithril Shoulders"] = 94271, ["Ornate Spyglass"] = 94229, ["Pearl-Handled Dagger"] = 94220,
+  ["Phoenix Pants"] = 94251, ["Pilferer's Gloves"] = 94242, ["Potion of Demonslaying"] = 94316,
+  ["Practice Lock"] = 94233, ["Quickdraw Quiver"] = 94297, ["Radiant Belt"] = 94326, ["Radiant Circlet"] = 94325,
+  ["Red Mageweave Pants"] = 94311, ["Red Whelp Gloves"] = 94246, ["Red Woolen Boots"] = 94252,
+  ["Rough Bronze Leggings"] = 94225, ["Runecloth Bag"] = 94353, ["Runecloth Boots"] = 94354,
+  ["Runic Leather Bracers"] = 94350, ["Runic Leather Headband"] = 94346, ["Shadow Goggles"] = 94234,
+  ["Shadow Oil"] = 94264, ["Shadow Protection Potion"] = 94214, ["Shadoweave Gloves"] = 94305,
+  ["Shadoweave Mask"] = 94358, ["Shadoweave Robe"] = 94307, ["Silver Skeleton Key"] = 94223,
+  ["Small Silk Pack"] = 94250, ["Sniper Scope"] = 94341, ["Solid Sharpening Stone"] = 94275, ["Soul Pouch"] = 94360,
+  ["Spider Silk Slippers"] = 94255, ["Star Belt"] = 94309, ["Steel Plate Helm"] = 94268,
+  ["Steel Weapon Chain"] = 94270, ["Swift Boots"] = 94298, ["Thick Leather Ammo Pouch"] = 94303,
+  ["Tranquil Mechanical Yeti"] = 94342, ["Truesilver Rod"] = 94277, ["Truesilver Transformer"] = 94340,
+  ["Turtle Scale Breastplate"] = 94302, ["Tuxedo Jacket"] = 94355, ["Unstable Trigger"] = 94285,
+  ["Volcanic Breastplate"] = 94345, ["White Bandit Mask"] = 94313, ["Wicked Leather Bracers"] = 94347,
+  ["Wicked Leather Pants"] = 94343, ["Wicked Mithril Blade"] = 94276, ["Wild Leather Helmet"] = 94295,
+  ["Wild Leather Shoulders"] = 94296, ["Wildvine Potion"] = 94267, ["Wizardweave Turban"] = 94352,
+}
+
+local IsQuestDone = (C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted) or IsQuestFlaggedCompleted
+
 -- One row per order: { orderID, name (the crafted item), itemID (or nil), tier, tierLabel, rep, coin,
 -- customer, zone, amount, order (the order's auction price, or nil), age, item (the cheapest way to get the
 -- crafted items, all of them, or nil), via ("AH", "vendor" or "craft"), cost (order + items - coin), perRep,
--- ownPerRep (the same for an order you already have: items - coin) }. Sorted by perRep, then ownPerRep.
+-- ownPerRep (the same for an order you already have: items - coin), questID, done (this character has done
+-- the order) }. Sorted by perRep, then ownPerRep; orders already done go last.
 function Writs.GetRows()
   local crafts = CraftCosts()
   pcall(LearnFromAuctionator)
@@ -426,6 +484,8 @@ function Writs.GetRows()
       coin = tier.coin, customer = order[4], zone = order[5], amount = order[6] or 1,
       order = VS.Prices.Auction(order[1]), age = VS.Prices.AgeDays(order[1]),
     }
+    row.questID = QUEST_IDS[row.name]
+    row.done = row.questID and IsQuestDone and IsQuestDone(row.questID) or false
     row.itemID = ItemID(row.name)
     if row.itemID then
       local price, source = VS.Prices.Cheapest(row.itemID)
@@ -453,6 +513,9 @@ function Writs.GetRows()
     rows[#rows + 1] = row
   end
   table.sort(rows, function(a, b)
+    if a.done ~= b.done then
+      return b.done
+    end
     if (a.perRep ~= nil) ~= (b.perRep ~= nil) then
       return a.perRep ~= nil
     end

@@ -44,6 +44,9 @@ local function Verdict(bag, slot)
   if info.quality == Enum.ItemQuality.Poor then
     return sellPrice > 0 and "vendor" or nil -- junk goes to a vendor, whatever the auction house says
   end
+  if VS.InEquipmentSet(bag, slot) then
+    return nil -- part of an equipment set: keep it, whatever it's worth (junk is never useful gear)
+  end
   local cut = VS.Disenchant.AH_CUT
   local auction = 0
   if not info.isBound then
@@ -153,6 +156,12 @@ end)
 VS.On("SCAN_DONE", BagIcons.Refresh)
 VS.On("PRICES_UPDATED", BagIcons.Refresh)
 VS.On("VENDOR_REFUSED", BagIcons.Refresh)
+-- an item put into an equipment set, or taken out: its icon comes or goes
+local sets = CreateFrame("Frame")
+VS.SafeRegister(sets, "EQUIPMENT_SETS_CHANGED")
+sets:SetScript("OnEvent", function()
+  BagIcons.Refresh()
+end)
 VS.On("SETTINGS_CHANGED", function(key)
   if key == "vendorBagIcons" or key == "vendorBagMargin" then
     BagIcons.Refresh()

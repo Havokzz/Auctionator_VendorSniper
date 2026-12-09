@@ -351,8 +351,8 @@ function UI.CreateMaterialsTab(parent)
   help:SetPoint("LEFT", search, "RIGHT", 16, 0)
   help:SetPoint("RIGHT", profits, "LEFT", -10, 0)
   help:SetWordWrap(true)
-  help:SetText("Start sniping: your list is checked over and over. When something is under your price, press"
-    .. " the button (or the Buy key) to buy it.")
+  -- short: two lines fit between the search bar and the Profits button
+  help:SetText("Start sniping, then press the button or the Buy key when something is at your price.")
 
   -- headers and rows --------------------------------------------------------------------------------
   local headers = {

@@ -4,7 +4,9 @@ local _, VS = ...
 --
 -- Forever uses the classic-era enchanting materials. The table below is the classic-era disenchant table
 -- (item level range -> materials with amounts and chances), written for this addon from the game's
--- published drop data. Chances are typical values; a single disenchant varies.
+-- published drop data, then checked band by band against Wowhead's Forever disenchant data (results that
+-- players' Wowhead Client uploads, Dec 2026). Where Forever differs, the Forever result is used and the
+-- comment says so. Chances are typical values; a single disenchant varies.
 
 VS.Disenchant = {}
 local Disenchant = VS.Disenchant
@@ -42,6 +44,47 @@ local UNCOMMON = {
 }
 local UNCOMMON_MIN_LEVEL = 5
 
+-- Forever differs for green weapons of item level 21-30: they give Greater Magic Essence (about 75%), not the
+-- Astral essences the classic table has. Wowhead's Forever disenchant data, Dec 2026: no green weapon was seen
+-- giving Lesser or Greater Astral at all, and weapons 16-30 gave Greater Magic (e.g. Bronze Axe, item level
+-- 23: 8 of 8); a player saw the same in game. Their dust and shard follow the classic bands.
+local FOREVER_WEAPON_ESSENCE = { minLevel = 21, maxLevel = 30, essence = { GREATER_MAGIC, 1, 2 } }
+
+-- Green chances: main material, side material, shard. Forever's data: item level 21-25 gives the shard about
+-- 11% of the time and the side material 15%; from 51 up the shard is about 3% and the side material 22%.
+local function GreenChances(itemLevel)
+  if itemLevel >= 21 and itemLevel <= 25 then
+    return 0.75, 0.15, 0.10
+  elseif itemLevel >= 51 then
+    return 0.75, 0.22, 0.03
+  end
+  return 0.75, 0.20, 0.05
+end
+
+-- Blues up to item level 20 disenchant like greens of their level on Forever (dust and essence, the shard
+-- only now and then): all 16 blue item level 18 weapons in Wowhead's data did. From 21 up blues give a shard.
+local RARE_AS_GREEN_MAX_LEVEL = 20
+
+-- Blues above item level 20 that still disenchant like greens of their level: items Forever made blue that kept
+-- their green results. From Wowhead's Forever disenchant data, Dec 2026: each gave dust or essence (and the shard
+-- only now and then) in every one of at least 10 disenchants. Items whose newer data shows a shard every time
+-- (Feyscale Cloak, Riptide Shoes) disenchant as blues now and aren't listed.
+local RARE_AS_GREEN_ITEMS = {
+  [5444] = true,  -- Miner's Cape (22): 85 Strange Dust, 21 Greater Magic Essence, 2 shards of 108
+  [10331] = true, -- Scarlet Gauntlets (38): 246 Vision Dust, 56 Greater Mystic Essence, 16 shards of 318
+  [6832] = true,  -- Cloak of Blight (42)
+  [11265] = true, -- Cragwood Maul (42)
+  [1604] = true,  -- Chromatic Sword (47)
+  [12018] = true, -- Conservator Helm (54)
+  [10803] = true, -- Blade of the Wretched (54)
+  [11902] = true, -- Linken's Sword of Mastery (56)
+  [18345] = true, -- Murmuring Ring (60)
+  [18346] = true, -- Threadbare Trousers (60): 13 Illusion Dust, 5 Greater Eternal Essence, 3 shards of 21
+  [18347] = true, -- Well Balanced Axe (61)
+  [18351] = true, -- Magically Sealed Bracers (61)
+  [18353] = true, -- Stoneflower Staff (61)
+}
+
 -- Rare (blue) gear: one shard; the top band sometimes gives a Nexus Crystal instead.
 local RARE = {
   { 25, { { SMALL_GLIMMERING, 1, 1, 1 } } },
@@ -55,15 +98,15 @@ local RARE = {
 }
 local RARE_MIN_LEVEL = 11
 
--- Epic (purple) gear. Above item level 60 Classic Era gives 1-2 Nexus Crystals, but on Forever item level 61
--- epics gave exactly 1 every time (Wowhead's Forever data, Dec 2026: Ironfeather Leggings 5 of 5, Mark of
--- the Dragon Lord 5 of 5; two Warbear Helms in game). Higher epics have no Forever data yet, so they count
--- 1 too until one is seen giving 2: a buying tool should rather undervalue than overvalue.
+-- Epic (purple) gear. On Forever, epics from item level 56 give a Nexus Crystal about 80% of the time and
+-- 2-4 Large Brilliant Shards otherwise (Wowhead's Forever data, Dec 2026: 93 epics). Up to 60 it's always
+-- one Nexus; from 61 it's 1 or 2, about half each (e.g. Shadowstrike, 375 disenchants).
 local EPIC = {
   { 45, { { SMALL_RADIANT, 2, 4, 1 } } },
   { 50, { { LARGE_RADIANT, 2, 4, 1 } } },
   { 55, { { SMALL_BRILLIANT, 2, 4, 1 } } },
-  { 99, { { NEXUS_CRYSTAL, 1, 1, 1 } } },
+  { 60, { { NEXUS_CRYSTAL, 1, 1, 0.8 }, { LARGE_BRILLIANT, 2, 4, 0.2 } } },
+  { 99, { { NEXUS_CRYSTAL, 1, 2, 0.8 }, { LARGE_BRILLIANT, 2, 4, 0.2 } } },
 }
 local EPIC_MIN_LEVEL = 40
 
@@ -90,15 +133,22 @@ end
 -- disenchanted (or isn't loaded yet).
 function Disenchant.GetMaterials(item)
   local _, link, quality, itemLevel, _, _, _, _, equipLoc, _, _, classID = GetItemInfo(item)
+  local itemID = link and C_Item.GetItemInfoInstant(link)
   if not link or (classID ~= WEAPON and classID ~= ARMOR) or not equipLoc or equipLoc == ""
-    or NOT_DISENCHANTABLE_SLOTS[equipLoc] or NOT_DISENCHANTABLE_ITEMS[C_Item.GetItemInfoInstant(link)] then
+    or NOT_DISENCHANTABLE_SLOTS[equipLoc] or NOT_DISENCHANTABLE_ITEMS[itemID] then
     return nil
   end
   itemLevel = (C_Item.GetDetailedItemLevelInfo and C_Item.GetDetailedItemLevelInfo(link)) or itemLevel or 0
 
-  if quality == Enum.ItemQuality.Uncommon and itemLevel >= UNCOMMON_MIN_LEVEL then
+  local rareAsGreen = quality == Enum.ItemQuality.Rare
+    and (itemLevel <= RARE_AS_GREEN_MAX_LEVEL or RARE_AS_GREEN_ITEMS[itemID])
+  if (quality == Enum.ItemQuality.Uncommon or rareAsGreen) and itemLevel >= UNCOMMON_MIN_LEVEL then
     local band = Band(UNCOMMON, itemLevel)
     local dust, essence, shard = band[2], band[3], band[4]
+    if classID == WEAPON and itemLevel >= FOREVER_WEAPON_ESSENCE.minLevel
+      and itemLevel <= FOREVER_WEAPON_ESSENCE.maxLevel then
+      essence = FOREVER_WEAPON_ESSENCE.essence
+    end
     -- armor: mostly dust; weapons: mostly essence
     local main, side = dust, essence
     if classID == WEAPON then
@@ -106,9 +156,10 @@ function Disenchant.GetMaterials(item)
     end
     local materials = {}
     if shard then
-      materials[1] = { main[1], main[2], main[3], 0.75 }
-      materials[2] = { side[1], side[2], side[3], 0.20 }
-      materials[3] = { shard, 1, 1, 0.05 }
+      local mainChance, sideChance, shardChance = GreenChances(itemLevel)
+      materials[1] = { main[1], main[2], main[3], mainChance }
+      materials[2] = { side[1], side[2], side[3], sideChance }
+      materials[3] = { shard, 1, 1, shardChance }
     else
       materials[1] = { main[1], main[2], main[3], 0.80 }
       materials[2] = { side[1], side[2], side[3], 0.20 }

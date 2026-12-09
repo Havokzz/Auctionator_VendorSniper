@@ -48,6 +48,9 @@ end
 
 -- Short amounts for the graph's axes: "12g", "40s", "5c".
 local function Short(copper)
+  if copper ~= copper or copper == math.huge or copper == -math.huge then
+    return "" -- not a number (never expected: the scale keeps room on both sides)
+  end
   copper = math.floor(math.abs(copper) + 0.5)
   if copper >= 10000 then
     return ("%dg"):format(math.floor(copper / 10000 + 0.5))
@@ -201,6 +204,14 @@ local function DrawChart(chart, series)
     return (top + bottom) > 0 and bottom / (top + bottom) or 0
   end
   local zero = math.max(Below(barTop, barBottom), Below(runTop, runBottom))
+  -- room on each side that has values: bars above zero while the running total is all below it put zero at
+  -- the very top, and the scale above it divided by nothing (an "integer overflow" error on the axis labels)
+  if barTop > 0 or runTop > 0 then
+    zero = math.min(zero, 0.85)
+  end
+  if barBottom > 0 or runBottom > 0 then
+    zero = math.max(zero, 0.15)
+  end
   local barScale = Scale(barTop, barBottom, zero, height)
   local runScale = Scale(runTop, runBottom, zero, height)
   local zeroY = zero * height

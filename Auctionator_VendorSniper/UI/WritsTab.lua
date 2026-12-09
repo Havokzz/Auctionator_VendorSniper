@@ -74,7 +74,11 @@ local function ShowRowTooltip(row)
   if data.ownPerRep then
     GameTooltip:AddDoubleLine("With an order you already have", PerRep(data.ownPerRep, ""), 1, 1, 1, 1, 1, 1)
   end
-  GameTooltip:AddLine("Each order counts once a day.", 0.6, 0.6, 0.6)
+  if data.done then
+    GameTooltip:AddLine("This character has done this order already: it gives nothing again.", 1, 0.5, 0.5, true)
+  else
+    GameTooltip:AddLine("Each order counts once per character.", 0.6, 0.6, 0.6)
+  end
   GameTooltip:AddLine("Click to search the order and the item in Auctionator's Shopping tab.", 0.6, 0.8, 1, true)
   GameTooltip:Show()
 end
@@ -112,6 +116,7 @@ local function InitRow(row, data)
     BuildRow(row)
   end
   row.data = data
+  row:SetAlpha(data.done and 0.4 or 1)
   row.icon:SetTexture(data.itemID and C_Item.GetItemIconByID(data.itemID) or C_Item.GetItemIconByID(data.orderID))
   local amount = data.amount > 1 and (data.amount .. " ") or ""
   row.name:SetText(("%s%s|r %s%s"):format(TIER_COLOR[data.tier], TIER_LETTER[data.tier], amount, data.name))
@@ -135,7 +140,9 @@ local function InitRow(row, data)
   else
     row.cost:SetText(GREY .. "?|r")
   end
-  if data.perRep then
+  if data.done then
+    row.perRep:SetText(GREY .. "done|r")
+  elseif data.perRep then
     row.perRep:SetText(PerRep(data.perRep, ""))
   elseif data.ownPerRep then
     -- no order price: per reputation with an order you already have
@@ -173,7 +180,7 @@ function UI.CreateWritsTab(parent)
   intro:SetPoint("RIGHT", updateButton, "LEFT", -10, 0)
   intro:SetWordWrap(true)
   intro:SetText("The cheapest supply faction reputation from Craftsman's Writs: the order and its item, minus the"
-    .. " Coin Pouch. Each order counts once a day.")
+    .. " Coin Pouch. Each order counts once per character.")
 
   local function RefreshUpdateButton()
     local _, overall = VS.Scan.GetProgress()
@@ -219,7 +226,7 @@ function UI.CreateWritsTab(parent)
   hint:SetPoint("RIGHT", panel, "RIGHT", -8, 0)
   hint:SetWordWrap(true)
   hint:SetText("J/E/A = Journeyman/Expert/Artisan. Item: (c) crafted by you, (v) from a vendor. Green + = the coin"
-    .. " pays more than it costs. * No order seen on the auction house: per rep with an order you already have.")
+    .. " pays more than it costs. * No order seen: per rep with an order you already have. Faded: done already.")
 
   local function Refresh()
     scrollBox:SetDataProvider(CreateDataProvider(Writs.GetRows()), ScrollBoxConstants.RetainScrollPosition)
@@ -248,6 +255,7 @@ function UI.CreateWritsTab(parent)
   end)
 
   panel:RegisterEvent("GET_ITEM_INFO_RECEIVED")
+  panel:RegisterEvent("QUEST_TURNED_IN") -- a finished order moves down as done
   panel:SetScript("OnEvent", RefreshSoon)
 
   panel:SetScript("OnShow", function()

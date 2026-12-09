@@ -164,6 +164,73 @@ local AH_CUT = 0.95 -- the rough profit: the mats sold at market on the auction 
 -- cheap units are gone, which is what a snipe saves against (Auctionator's price is no good here: the
 -- searches while sniping feed it the snipe prices themselves). Session only.
 local market = {}
+
+-- Usual prices: what a sniped mat normally costs, for its market value. The cheapest price above your max
+-- isn't it when a big cheap batch is listed in steps (a player's log, Dec 2026: Wool bought at 1s 98c was
+-- valued at the batch's next steps, 2s 05c-2s 18c, while its usual price was 2s 38c). So each check that
+-- finds nothing under your max (no dip going on) records the item's cheapest price, and the usual price is
+-- the middle of the latest ones. Saved: VendorSniperDB.shopUsual[itemID] = { prices, newest last }.
+local USUAL_KEEP = 200  -- prices kept per item
+local USUAL_NEEDS = 20  -- prices needed before they're trusted
+
+local function Median(values)
+  local sorted = {}
+  for i, value in ipairs(values) do
+    sorted[i] = value
+  end
+  table.sort(sorted)
+  local n = #sorted
+  if n == 0 then
+    return nil
+  end
+  if n % 2 == 1 then
+    return sorted[(n + 1) / 2]
+  end
+  return (sorted[n / 2] + sorted[n / 2 + 1]) / 2
+end
+
+local function RecordUsual(itemID, cheapest)
+  if not cheapest or cheapest <= 0 then
+    return
+  end
+  VendorSniperDB.shopUsual = VendorSniperDB.shopUsual or {}
+  local prices = VendorSniperDB.shopUsual[itemID] or {}
+  VendorSniperDB.shopUsual[itemID] = prices
+  prices[#prices + 1] = cheapest
+  while #prices > USUAL_KEEP do
+    table.remove(prices, 1)
+  end
+end
+
+-- Auctionator's history: the middle of the item's daily prices (each day's highest cheapest price, which a
+-- short dip doesn't move), or nil with under 2 days.
+local function HistoryUsual(itemID)
+  local database = Auctionator and Auctionator.Database and Auctionator.Database.db
+  local entry = type(database) == "table" and database[tostring(itemID)]
+  if type(entry) ~= "table" or type(entry.h) ~= "table" then
+    return nil
+  end
+  local highs = {}
+  for _, high in pairs(entry.h) do
+    if type(high) == "number" and high > 0 then
+      highs[#highs + 1] = high
+    end
+  end
+  return #highs >= 2 and Median(highs) or nil
+end
+
+-- The usual price of a sniped item, and where it came from: "checks" (the middle of its recent cheapest
+-- prices when nothing was under your max), "history" (Auctionator's daily prices) or nil when neither knows.
+function Shop.UsualPrice(itemID)
+  local prices = VendorSniperDB.shopUsual and VendorSniperDB.shopUsual[itemID]
+  if prices and #prices >= USUAL_NEEDS then
+    return Median(prices), "checks"
+  end
+  local ok, history = pcall(HistoryUsual, itemID)
+  if ok and history then
+    return history, "history"
+  end
+end
 local nameSearch      -- callback waiting for a browse search's results
 
 -- The list ---------------------------------------------------------------------------------------
@@ -432,6 +499,11 @@ local function ReadCommodity(entry)
     Log("skipped %d phantom listing%s of item %d", skipped, skipped == 1 and "" or "s", itemID)
   end
   market[itemID] = nextPrice or market[itemID]
+  -- nothing under your max (not merely nothing left to buy: To buy used up, or the spending limit), and no lure
+  -- being skipped: no dip going on, so its cheapest price is its usual one
+  if cheapest and cheapest > entry.maxPrice and skipped == 0 then
+    RecordUsual(itemID, cheapest)
+  end
   results[itemID] = { units = quantity, cost = cost, cheapest = cheapest, at = time() }
   entry.commodity = true -- probes only ask about commodities (session only: not saved)
   if quantity > 0 then
@@ -539,6 +611,9 @@ local function ReadItems(entry, itemKey)
     end
   end
   market[entry.itemID] = above and math.floor(above) or market[entry.itemID]
+  if cheapest and cheapest > entry.maxPrice then
+    RecordUsual(entry.itemID, math.floor(cheapest))
+  end
   results[entry.itemID] = { units = quantity, cost = cost, cheapest = cheapest and math.floor(cheapest), at = time() }
   if #kept > 0 then
     return { entry = entry, kind = "item", auctions = kept }
@@ -589,7 +664,12 @@ local function Bought(quantity, paid)
   total.units, total.spent, total.last = total.units + quantity, total.spent + paid, time()
   -- market value: the going rate above the max (market), or Auctionator's price when nothing was listed
   -- above it
-  local each = market[entry.itemID] or VS.Prices.Auction(entry.itemID)
+  -- market value: its usual price (see Shop.UsualPrice), else the cheapest price above your max in that check,
+  -- else Auctionator's price
+  local each, from = Shop.UsualPrice(entry.itemID)
+  if not each then
+    each, from = market[entry.itemID] or VS.Prices.Auction(entry.itemID), "next listing"
+  end
   if each then
     local worth = math.floor(each * quantity)
     total.worth = (total.worth or ((total.valuedPaid or 0) + (total.saved or 0))) + worth
@@ -601,7 +681,7 @@ local function Bought(quantity, paid)
   sessionSpent = sessionSpent + paid
   -- by day and by item too, for the Profits window's Mat Sniper view
   VS.Profits.BookSnipe(entry.itemID, quantity, paid, each and math.floor(each * quantity) or nil)
-  Log("market value %s each", tostring(each))
+  Log("market value %s each (%s)", tostring(each), tostring(from))
   if entry.toBuy then
     entry.toBuy = math.max(0, entry.toBuy - quantity)
   end

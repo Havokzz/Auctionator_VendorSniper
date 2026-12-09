@@ -185,7 +185,9 @@ local function NextSale(sent, visit)
     for slot = 1, C_Container.GetContainerNumSlots(bag) do
       local info = C_Container.GetContainerItemInfo(bag, slot)
       local left = info and info.itemID and marked and marked[info.itemID]
+      -- an equipment set's items are never sold as Vendor Deals purchases (junk is never useful gear: sold)
       local skip = sent[bag * 1000 + slot] or visit.keep[bag * 1000 + slot]
+        or (info and info.quality ~= Enum.ItemQuality.Poor and VS.InEquipmentSet(bag, slot))
       if left and info.hasNoValue then
         visit.noValue[info.itemID] = info.hyperlink or true
       elseif info and info.itemID and not info.isLocked and not info.hasNoValue and not skip then

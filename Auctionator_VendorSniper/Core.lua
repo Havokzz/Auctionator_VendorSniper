@@ -67,6 +67,17 @@ end
 
 -- Registers a game event without erroring when the client doesn't know it (event names differ
 -- slightly between game versions). Returns true if registered.
+-- True when the item in this bag slot belongs to one of the player's equipment sets (the game's Equipment
+-- Manager): never marked to vendor or disenchant, nor sold, so useful gear isn't lost by mistake.
+function VS.InEquipmentSet(bag, slot)
+  local get = C_Container and C_Container.GetContainerItemEquipmentSetInfo
+  if not get then
+    return false
+  end
+  local ok, inSet = pcall(get, bag, slot)
+  return ok and inSet == true
+end
+
 function VS.SafeRegister(frame, event)
   return (pcall(frame.RegisterEvent, frame, event))
 end
