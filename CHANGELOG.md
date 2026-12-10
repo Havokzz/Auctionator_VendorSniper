@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.5.1
+
+- Craftsman's Writs: click the Zone header to group orders by zone, so you can buy everything for one zone in one go.
+- Craftsman's Writs: the tooltip shows what you pay in red and what you get back in green.
+- Mat Sniper: keeps trying for cheap single listings after a missed buy.
+- Mat Sniper: moves on faster when the auction house returns an error.
+
 ## 2.5.0
 
 - Disenchant values checked against real Forever disenchant results and corrected: green weapons of item level 21–30, shard chances, low-level blues, some blues that disenchant like greens, and epics' Nexus Crystals.
