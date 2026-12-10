@@ -136,6 +136,67 @@ function UI.ShowCopyBox(title, text)
   copyBox.edit:HighlightText()
 end
 
+-- A text that turns into an edit box when clicked: type a value, Enter saves it, Escape cancels.
+-- opts: font and hoverFont of the text, side ("LEFT" or "RIGHT": where the box lines up with the text),
+-- label (beside the box), boxWidth, current() = the box's starting text, save(text) = true when it was
+-- saved (false keeps the box open), tooltip(), called to fill the GameTooltip.
+function UI.ClickToEdit(panel, text, opts)
+  local edit = CreateFrame("EditBox", nil, panel, "InputBoxTemplate")
+  edit:SetSize(opts.boxWidth, 20)
+  edit:SetAutoFocus(false)
+  edit:SetMaxLetters(16)
+  edit:Hide()
+  local label = UI.Text(panel, "GameFontNormalSmall", opts.side)
+  label:SetText(opts.label)
+  label:Hide()
+  if opts.side == "RIGHT" then
+    edit:SetPoint("RIGHT", text, "RIGHT", 0, 0)
+    label:SetPoint("RIGHT", edit, "LEFT", -8, 0)
+  else
+    label:SetPoint("LEFT", text, "LEFT", 0, 0)
+    edit:SetPoint("LEFT", label, "RIGHT", 12, 0) -- the box's border reaches 5 px left of it
+  end
+  local button = CreateFrame("Button", nil, panel)
+  button:SetAllPoints(text)
+  local control = { editing = false }
+  local function StopEditing()
+    control.editing = false
+    edit:ClearFocus()
+    edit:Hide()
+    label:Hide()
+    text:Show()
+  end
+  edit:SetScript("OnEnterPressed", function(self)
+    if opts.save(self:GetText()) then
+      StopEditing()
+    else
+      self:HighlightText()
+    end
+  end)
+  edit:SetScript("OnEscapePressed", StopEditing)
+  edit:SetScript("OnEditFocusLost", StopEditing)
+  button:SetScript("OnClick", function()
+    control.editing = true
+    text:Hide()
+    label:Show()
+    edit:SetText(opts.current())
+    edit:Show()
+    edit:SetFocus()
+    edit:HighlightText()
+  end)
+  button:SetScript("OnEnter", function(self)
+    text:SetFontObject(opts.hoverFont)
+    GameTooltip:SetOwner(self, opts.side == "RIGHT" and "ANCHOR_BOTTOMLEFT" or "ANCHOR_BOTTOMRIGHT")
+    opts.tooltip()
+    GameTooltip:Show()
+  end)
+  button:SetScript("OnLeave", function()
+    text:SetFontObject(opts.font)
+    GameTooltip:Hide()
+  end)
+  return control
+end
+
 function UI.TimeAgo(seconds)
   if seconds < 60 then
     return "just now"

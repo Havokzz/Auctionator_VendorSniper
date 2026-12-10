@@ -24,6 +24,11 @@ local DEFAULTS = {
   recipeTooltips = true,     -- trainer and recipe item tooltips show a recipe's profit before it's learned
   sellRateTooltip = true,    -- item tooltips show how much of what you put up for auction sold
   profitsDays = 30,          -- the days the Profits window shows, picked on the window
+  gearOverFlat = 0,          -- Gear tab: copper an item may cost above its vendor price
+  gearOverPercent = 0,       -- Gear tab: or this percent of its vendor price, whichever allows more
+  gearUsableOnly = true,     -- Gear tab: leave out gear this character can't use
+  gearSort = "reqLevel",     -- Gear tab: the list's order (Gear.SORTS), also the order the Buy button buys in
+  gearSortDescending = false,
 }
 
 VS.session = { spent = 0, vendorValue = 0, purchases = 0 }

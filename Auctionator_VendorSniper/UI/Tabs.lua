@@ -146,6 +146,7 @@ local INSET_OVERLAP = 3      -- the inner tabs reach this far over the inset's t
 local PANEL_PADDING = { left = 6, right = 4, bottom = 4 } -- keeps the panels inside the inset's border
 local VIEWS = {
   { key = "deals", label = "Vendor Deals", title = "Profiteer: Vendor Deals" },
+  { key = "gear", label = "Gear", title = "Profiteer: Leveling Gear" },
   { key = "crafting", label = "Crafting", title = "Profiteer: Crafting Profits" },
   { key = "materials", label = "Mat Sniper", title = "Profiteer: Mat Sniper" },
   { key = "favor", label = "Merchant's Favor", title = "Profiteer: Merchant's Favor" },
@@ -251,6 +252,7 @@ local function CreateContainer()
   end
   container.panels = {
     deals = UI.CreateDealsTab(container),
+    gear = UI.CreateGearTab(container),
     crafting = UI.CreateCraftingTab(container),
     materials = UI.CreateMaterialsTab(container),
     favor = UI.CreateFavorTab(container),

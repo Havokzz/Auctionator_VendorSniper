@@ -336,10 +336,10 @@ local function SellAll()
   Step()
 end
 
--- Purchases made by the Buy button. Gear bought for its disenchant value is meant for disenchanting, so
--- it isn't marked: a vendor would pay less than what it cost.
+-- Purchases made by the Buy button. Gear bought for its disenchant value is meant for disenchanting, and gear
+-- from the Gear tab is bought to wear, so neither is marked.
 VS.On("PURCHASED", function(itemID, quantity, via)
-  if AutoSell.IsOn() and via ~= "disenchant" and itemID and quantity and quantity > 0 then
+  if AutoSell.IsOn() and via ~= "disenchant" and via ~= "gear" and itemID and quantity and quantity > 0 then
     AutoSell.Mark(itemID, quantity)
   end
 end)

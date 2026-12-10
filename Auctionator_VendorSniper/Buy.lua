@@ -33,7 +33,7 @@ Buy.IDLE, Buy.SEARCHING, Buy.READY = "idle", "searching", "ready"
 Buy.QUOTING, Buy.CONFIRM, Buy.PURCHASING = "quoting", "confirm", "purchasing"
 
 local state = Buy.IDLE
-local target    -- the deal being worked on (an entry of VS.deals)
+local target    -- the deal being worked on (an entry of the list being bought from)
 local offer     -- { kind = "item", auctions = {...} } or { kind = "commodity", quantity, price, value }
 local quote     -- total the server quoted for the commodity purchase
 local pending   -- the item auction a PlaceBid is waiting on
@@ -48,9 +48,29 @@ local picked = false -- the target is a row the player clicked (kept even when i
 local gone = {}    -- auctionID -> true: the server said it's gone, though searches may still list it for a while
 local sent = {}    -- item purchases sent and not confirmed yet (see RecordItem)
 
--- Least profit per item (vendor price minus what we pay for it).
+-- The list being bought from: Vendor Deals (VS.deals, the default) or another tab's list (the Gear tab's).
+-- A list is { list() -> its deals in buying order, remove(deal), update(deal), minProfit() (optional), event
+-- (fired when the list changes) }. A deal's value is the most it may cost per item, and its worth (when it
+-- has one) what one is worth to us: for Vendor Deals both are its vendor (or disenchant) value; for gear
+-- bought to wear, the most you'll pay above vendor price and the vendor price.
+Buy.DEALS = {
+  list = function() return VS.deals end,
+  remove = function(deal) VS.Scan.RemoveDeal(deal) end,
+  update = function(deal) VS.Scan.UpdateDeal(deal) end,
+  event = "DEALS_CHANGED",
+}
+local source = Buy.DEALS
+
+-- Least profit per item (worth minus what we pay for it).
 local function MinProfit()
+  if source.minProfit then
+    return source.minProfit()
+  end
   return math.max(1, VS.GetSetting("minItemProfit"))
+end
+
+local function WorthOf(deal)
+  return deal.worth or deal.value
 end
 
 -- What we may spend now: our money, capped by the session limit.
@@ -105,7 +125,7 @@ end
 -- The first deal in the list that isn't skipped and that we can afford.
 local function Best()
   local budget = Budget()
-  for _, deal in ipairs(VS.deals) do
+  for _, deal in ipairs(source.list()) do
     if Eligible(deal, budget) then
       return deal
     end
@@ -115,7 +135,7 @@ Buy.Best = Best
 
 -- Where a deal is in the list, or nil.
 local function Position(deal)
-  for i, other in ipairs(VS.deals) do
+  for i, other in ipairs(source.list()) do
     if other == deal then
       return i
     end
@@ -154,10 +174,10 @@ local function NextAt(position)
     SetState(Buy.IDLE)
     return
   end
-  local budget = Budget()
-  for i = position, #VS.deals do
-    if Eligible(VS.deals[i], budget) then
-      target = VS.deals[i]
+  local budget, deals = Budget(), source.list()
+  for i = position, #deals do
+    if Eligible(deals[i], budget) then
+      target = deals[i]
       break
     end
   end
@@ -180,7 +200,7 @@ local function DealGone(reason)
     VS.Debug("buy: removed %s: %s", target.name or target.itemID, reason)
   end
   local position = Position(target)
-  VS.Scan.RemoveDeal(target)
+  source.remove(target)
   NextAt(position)
 end
 
@@ -273,13 +293,13 @@ end
 -- click buys with their total profit (nil = not known until the item is checked again).
 local function UpdateTarget(price, units, totalProfit)
   if price then
-    target.price, target.profit = price, target.value - price
+    target.price, target.profit = price, WorthOf(target) - price
     if target.outcomes then
       target.risk = VS.Disenchant.LossChance(target.outcomes, price)
     end
   end
   target.buyUnits, target.totalProfit = units, totalProfit
-  VS.Scan.UpdateDeal(target)
+  source.update(target)
 end
 
 -- Units and total profit of the item auctions still on offer.
@@ -367,7 +387,7 @@ local function ReadItems(itemKey)
   local risky = 0 -- auctions below its value whose price is above the "Max disenchant risk" option
   for index = 1, count do
     local result = C_AuctionHouse.GetItemSearchResultInfo(itemKey, index)
-    local cheap = result and (result.buyoutAmount or result.bidAmount or math.huge) < target.value
+    local cheap = result and (result.buyoutAmount or result.bidAmount or math.huge) <= target.value
     if cheap and result.containsOwnerItem then
       own = own + 1
     elseif cheap and not (result.buyoutAmount and result.buyoutAmount > 0) then
@@ -379,7 +399,7 @@ local function ReadItems(itemKey)
       and not result.containsOwnerItem then
       -- worth per item: the deal's value from the scan. Its disenchant value is priced from the scan's own
       -- results; Auctionator's saved prices can be older than that while a scan is being saved.
-      local worth, via = target.value, target.via
+      local worth, via, limit = WorthOf(target), target.via, target.value
       local _, maxStack = VS.ItemData.GetSellInfo(result.itemLink or target.itemID)
       -- one auction can't hold more than a stack: a bigger quantity counts identical auctions grouped in one
       -- row, and buying (PlaceBid) gets one of them
@@ -388,10 +408,10 @@ local function ReadItems(itemKey)
       -- disenchant deals: the chance this auction loses money, at its own price per item
       local unitPrice = result.buyoutAmount / quantity
       local risk = target.outcomes and VS.Disenchant.LossChance(target.outcomes, unitPrice) or nil
-      if risk and value - result.buyoutAmount >= minProfit * quantity
-        and VS.Disenchant.TooRisky(target.outcomes, unitPrice) then
+      local cheapEnough = limit * quantity - result.buyoutAmount >= minProfit * quantity
+      if risk and cheapEnough and VS.Disenchant.TooRisky(target.outcomes, unitPrice) then
         risky = risky + 1
-      elseif value - result.buyoutAmount >= minProfit * quantity then
+      elseif cheapEnough then
         if result.buyoutAmount > budget then
           budgetLimited = true
         else
@@ -427,7 +447,7 @@ local function ReadItems(itemKey)
     end
     return
   end
-  table.sort(auctions, function(a, b) return a.profit > b.profit end)
+  table.sort(auctions, function(a, b) return a.profit > b.profit end) -- the cheapest per item first
   offer = { kind = "item", auctions = auctions }
   ShowItemOffer()
 end
@@ -442,9 +462,13 @@ local function Record(itemID, link, price, quantity, worth, ordered, via)
   session.spent = session.spent + price
   session.vendorValue = session.vendorValue + value
   session.purchases = session.purchases + 1
-  VS.Print("bought %dx %s for %s (%s value %s, profit %s)%s.", quantity, link, VS.FormatMoney(price),
-    via == "disenchant" and "disenchant" or "vendor", VS.FormatMoney(value), VS.FormatMoney(value - price),
-    ordered and ordered ~= quantity and (" - %d were ordered"):format(ordered) or "")
+  if via == "gear" then
+    VS.Print("bought %s for %s (a vendor pays %s back).", link, VS.FormatMoney(price), VS.FormatMoney(value))
+  else
+    VS.Print("bought %dx %s for %s (%s value %s, profit %s)%s.", quantity, link, VS.FormatMoney(price),
+      via == "disenchant" and "disenchant" or "vendor", VS.FormatMoney(value), VS.FormatMoney(value - price),
+      ordered and ordered ~= quantity and (" - %d were ordered"):format(ordered) or "")
+  end
   VS.Fire("SESSION_CHANGED")
   VS.Fire("PURCHASED", itemID, quantity, via, price, value, link)
 end
@@ -622,6 +646,33 @@ function Buy.GetState()
   return state, target, offer, quote
 end
 
+-- A tab shown: buy from its list from now on (Buy.DEALS, or the tab's own). Whatever was under way for the
+-- other list is dropped.
+function Buy.UseList(list)
+  if list == source then
+    return
+  end
+  CancelQuote()
+  source = list
+  target, offer, quote, pending = nil, nil, nil, nil
+  picked = false
+  SetState(Buy.IDLE)
+  if active then
+    Next()
+  end
+end
+
+-- A tab hidden: stops buying, unless another tab already took over (tabs are shown and hidden in any order).
+function Buy.Release(list)
+  if list == source then
+    Buy.SetActive(false)
+  end
+end
+
+function Buy.CurrentList()
+  return source
+end
+
 -- True once gear purchases go through Blizzard's Buy tab (the game blocked ours).
 function Buy.UsesBuyTab()
   return useBuyTab
@@ -700,7 +751,7 @@ local function ItemBought()
     local units, total = ItemTotals(offer.auctions)
     UpdateTarget(cheapest, units, total)
   else
-    VS.Scan.RemoveDeal(target) -- every auction below its value was bought
+    source.remove(target) -- every auction below its value was bought
   end
   NextAt(position)
 end
@@ -709,9 +760,9 @@ end
 -- place is selected. Units listed later show up in the next scan.
 local function CommodityBought()
   RecordPurchase({ itemID = target.itemID, link = target.link or target.name, price = quote or offer.price,
-    quantity = offer.quantity, worth = target.value, via = target.via, commodity = true, money = moneyBefore })
+    quantity = offer.quantity, worth = WorthOf(target), via = target.via, commodity = true, money = moneyBefore })
   local position = Position(target)
-  VS.Scan.RemoveDeal(target)
+  source.remove(target)
   NextAt(position)
 end
 
@@ -892,19 +943,21 @@ end)
 -- A new scan replaced the list: start over from its top deal, unless a purchase is under way.
 -- Otherwise, start as soon as deals arrive, even while the scan is still receiving pages: the best deal so
 -- far is checked, and after every purchase the best one at that moment is picked.
-VS.On("DEALS_CHANGED", function(replaced)
-  if not active then
+local function ListChanged(event, replaced)
+  if not active or event ~= source.event then
     return
   end
   if replaced and (state == Buy.IDLE or state == Buy.SEARCHING or state == Buy.READY) then
     Next()
-  elseif state == Buy.IDLE and not target and #VS.deals > 0 then
+  elseif state == Buy.IDLE and not target and #source.list() > 0 then
     Next()
   end
-end)
+end
+VS.On("DEALS_CHANGED", function(replaced) ListChanged("DEALS_CHANGED", replaced) end)
+VS.On("GEAR_CHANGED", function(replaced) ListChanged("GEAR_CHANGED", replaced) end)
 
 VS.On("SCAN_CHANGED", function()
-  if active and state == Buy.IDLE and not target and #VS.deals > 0 then
+  if active and state == Buy.IDLE and not target and #source.list() > 0 then
     Next()
   end
 end)

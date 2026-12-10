@@ -175,7 +175,8 @@ end
 -- Purchases --------------------------------------------------------------------------------------
 
 VS.On("PURCHASED", function(itemID, quantity, via, price, value, link)
-  if not (itemID and quantity and quantity > 0 and price) then
+  -- gear from the Gear tab is bought to wear, not to sell: no profit to book
+  if not (itemID and quantity and quantity > 0 and price) or via == "gear" then
     return
   end
   if via == "disenchant" then

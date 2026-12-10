@@ -20,6 +20,7 @@ Prices.lua
 Disenchant.lua
 Scan.lua
 Buy.lua
+Gear.lua
 AutoSell.lua
 Profits.lua
 Sales.lua
@@ -37,6 +38,7 @@ DisenchantClick.lua
 BagIcons.lua
 UI\Widgets.lua
 UI\DealsTab.lua
+UI\GearTab.lua
 UI\CraftingTab.lua
 UI\MaterialsTab.lua
 UI\FavorTab.lua

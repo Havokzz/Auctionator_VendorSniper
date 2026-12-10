@@ -505,6 +505,12 @@ local function ReadResults()
   end)
 end
 
+-- The scan's results, for other lists built from it (the Gear tab): the last complete scan, or the one
+-- whose pages are arriving. { items = itemID -> { itemKey, price, onSale }, order, startedAt }, or nil.
+function Scan.Current()
+  return live or lastScan
+end
+
 -- Deal list maintenance (used by the buy flow) ---------------------------------------------------
 
 function Scan.RemoveDeal(deal)
