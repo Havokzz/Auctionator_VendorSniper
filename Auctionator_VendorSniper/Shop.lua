@@ -100,16 +100,19 @@ end
 local SEARCH_TIMEOUT = 4   -- seconds without results before an item counts as not on sale
 -- Units a search showed are often gone by the time our quote or purchase reaches the server: another buyer
 -- took them in that second or two, or the search was a little behind (test logs: 3 Mageweave at 2s 50c in
--- the search, quoted at 4s 65c). Once a quote comes back higher than the search, or a purchase fails, the
--- listings it was meant to buy (price and amount) are "phantoms", skipped for PHANTOM_TIME so they aren't
--- chased again and again. Short, so a seller's new batch at the same price and amount isn't missed for
--- long; a new listing with a different amount still counts at once. (A quote also makes the game refresh
+-- the search, quoted at 4s 65c). Once a quote comes back higher than the search, the listings it was meant
+-- to buy (price and amount) are "phantoms", skipped for PHANTOM_TIME so they aren't chased again and again.
+-- Short, so a seller's new batch at the same price and amount isn't missed for long; a new listing with a
+-- different amount still counts at once. A purchase that fails after a good quote isn't skipped: the quote
+-- showed the units were there, so it's tried again at once (lures, single units posted over and over at one
+-- price, fail often but are worth winning). (A quote also makes the game refresh
 -- that item's search: that's the second results event in the logs, not a second answer from the server.)
 local PHANTOM_TIME = 5
 local ROUND_PAUSE = 0.3    -- seconds between rounds of searches while watching (the throttle still applies)
 local CONFIRM_DELAY = 0.15 -- a confirm sooner than this after the quote is ignored: the server needs a
                            -- moment (test log: 1 of 13 such confirms went through, against ~40% otherwise)
 local QUOTE_TIMEOUT = 10
+local QUOTE_ERROR_WAIT = 1.5 -- after an auction house error while waiting for a quote: how long it may still come
 local QUOTE_HOLD = 30      -- seconds a quote waits for its confirming press before it's let go
 local PURCHASE_TIMEOUT = 8
 local REQUOTES = 3         -- searches again in a row when quotes come back above what the search saw
@@ -1193,8 +1196,7 @@ local function OnEvent(_, event, ...)
         return
       end
       Log("purchase FAILED for 1; checking again")
-      Phantoms(offer)
-      Recheck(offer.entry) -- someone may have bought them first: buy what's left
+      Recheck(offer.entry) -- someone may have bought them first, or a lure: try again for what's left
     end
 
   elseif event == "AUCTION_HOUSE_PURCHASE_COMPLETED" then
@@ -1216,6 +1218,17 @@ local function OnEvent(_, event, ...)
     -- an item someone bought first: move on to its next auction. Other errors (a busy server) aren't taken
     -- as a failure: on Forever the purchase usually completes a moment later (see Buy.lua).
     local code = ...
+    if state == Shop.QUOTING and offer then
+      -- the quote may have failed: rather than wait out QUOTE_TIMEOUT, give the answer a moment to come
+      -- anyway (on Forever errors sometimes come right before one), then search again. A player's report.
+      Log("error %s while quoting: searching again in %.1fs unless the quote comes", tostring(code), QUOTE_ERROR_WAIT)
+      local entry = offer.entry
+      After(QUOTE_ERROR_WAIT, function()
+        CancelQuote()
+        Recheck(entry)
+      end)
+      return
+    end
     if state == Shop.PURCHASING and offer and offer.kind == "item" and SOLD_ERRORS[code] then
       table.remove(offer.auctions, 1)
       if #offer.auctions > 0 then
