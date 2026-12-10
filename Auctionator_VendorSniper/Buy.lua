@@ -867,15 +867,20 @@ events:SetScript("OnEvent", function(_, event, ...)
       sent[pending.auctionID], pending = nil, nil
       OutOfBudget()
     elseif code and SOLD_ERRORS[code] then
-      -- someone bought it first. Don't offer it again; move on to the item's other auctions, or drop the
-      -- item from the list when none are left.
+      -- someone bought it first. Don't offer it again. When others are left, search the item again: if one
+      -- auction was bought, others from the same search often were too (an item with many cheap auctions), and
+      -- offering them one by one would cost a press each. The new search offers only what's still listed; with
+      -- nothing left, the item leaves the list.
       gone[pending.auctionID], sent[pending.auctionID] = true, nil
-      VS.Print("%s is no longer for sale.", pending.link or target.link or target.name)
       RemoveOffered(pending.auctionID)
       pending = nil
       if #offer.auctions > 0 then
-        ShowItemOffer()
+        VS.Print("%s is no longer for sale - checking what's left.", target.link or target.name)
+        offer = nil
+        attempts = 0
+        Search()
       else
+        VS.Print("%s is no longer for sale.", target.link or target.name)
         DealGone("someone else bought it first")
       end
     end
