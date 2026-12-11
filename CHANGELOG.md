@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.5.2
+
+- Profession window: restore Blizzard's full recipe labels, widths and wrapping when profit text is disabled, rows are reused, or rows are hidden.
+- Auction house: coalesce tab overlap checks so repeated open events cannot queue duplicate timers.
+- Added Lua 5.1 syntax, addon manifest and UI regression checks to GitHub Actions.
+
 ## 2.5.1
 
 - Craftsman's Writs: click the Zone header to group orders by zone, so you can buy everything for one zone in one go.

@@ -95,6 +95,30 @@ local function ShortenName(frame)
   end
 end
 
+-- Blizzard recycles recipe rows. Keep our temporary label edits tied to the recipe currently in the row,
+-- and restore them before that row is refreshed, hidden, or the feature is turned off.
+local function RestoreLabel(frame)
+  local state, label = frame.vsProfitLabelState, frame.Label
+  if not (state and label) then
+    frame.vsProfitLabelState = nil
+    return
+  end
+  label:SetText(state.text)
+  label:SetWidth(state.width)
+  if state.wordWrap ~= nil and label.SetWordWrap then
+    label:SetWordWrap(state.wordWrap)
+  end
+  frame.vsProfitLabelState = nil
+end
+
+local function RestoreRow(frame)
+  RestoreLabel(frame)
+  if frame.vsProfit then
+    frame.vsProfit:SetText("")
+  end
+  frame.vsProfitRecipeID = nil
+end
+
 local function Decorate(frame, elementData, extra)
   if frame == VS then -- called with the owner first
     frame, elementData = elementData, extra
@@ -102,9 +126,23 @@ local function Decorate(frame, elementData, extra)
   if type(frame) ~= "table" or not frame.CreateFontString then
     return
   end
+  if not frame.vsProfitCleanupHooked and frame.HookScript then
+    frame.vsProfitCleanupHooked = true
+    frame:HookScript("OnHide", RestoreRow)
+  end
   local node = elementData or (frame.GetElementData and frame:GetElementData())
   local data = node and node.GetData and node:GetData()
   local recipeInfo = data and data.recipeInfo
+  local recipeID = recipeInfo and recipeInfo.recipeID
+  if frame.vsProfitLabelState then
+    if frame.vsProfitRecipeID == recipeID then
+      RestoreLabel(frame)
+    else
+      -- The row has been rebound. Blizzard has already supplied the new recipe label.
+      frame.vsProfitLabelState = nil
+    end
+  end
+  frame.vsProfitRecipeID = recipeID
   if not recipeInfo or VS.GetSetting("professionProfits") == false then
     if frame.vsProfit then
       frame.vsProfit:SetText("")
@@ -115,6 +153,14 @@ local function Decorate(frame, elementData, extra)
     frame.vsProfit = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     frame.vsProfit:SetPoint("RIGHT", frame, "RIGHT", -6, 0)
     frame.vsProfit:SetJustifyH("RIGHT")
+  end
+  local label = frame.Label
+  if label and label.GetText and label.GetWidth then
+    frame.vsProfitLabelState = {
+      text = label:GetText(),
+      width = label:GetWidth(),
+      wordWrap = label.GetWordWrap and label:GetWordWrap(),
+    }
   end
   local ok, text = pcall(ProfitText, recipeInfo.recipeID)
   frame.vsProfit:SetText(ok and text or "")

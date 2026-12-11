@@ -131,9 +131,22 @@ local function CheckTabs()
   end
 end
 
+local quickCheckPending, delayedCheckPending = false, false
 local function CheckTabsSoon()
-  C_Timer.After(0, CheckTabs)
-  C_Timer.After(1, CheckTabs)
+  if not quickCheckPending then
+    quickCheckPending = true
+    C_Timer.After(0, function()
+      quickCheckPending = false
+      CheckTabs()
+    end)
+  end
+  if not delayedCheckPending then
+    delayedCheckPending = true
+    C_Timer.After(1, function()
+      delayedCheckPending = false
+      CheckTabs()
+    end)
+  end
 end
 
 -- The Vendor Sniper tab -------------------------------------------------------------------------------
