@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.5.2
+
+- Fixed: when several cheap auctions of an item had already been bought, Vendor Deals kept trying them one by one ("no longer for sale"). It now checks the item again and only offers what's still listed.
+
 ## 2.5.1
 
 - Craftsman's Writs: click the Zone header to group orders by zone, so you can buy everything for one zone in one go.
