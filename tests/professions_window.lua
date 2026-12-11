@@ -17,12 +17,16 @@ local initializedCallback, initializedOwner
 
 local function FontString()
   local text = ""
+  local shown = true
   return {
     SetPoint = function() end,
     SetJustifyH = function() end,
     SetText = function(_, value) text = value or "" end,
     GetText = function() return text end,
     GetStringWidth = function() return #text * 5 end,
+    IsShown = function() return shown end,
+    Show = function() shown = true end,
+    Hide = function() shown = false end,
   }
 end
 
@@ -53,7 +57,10 @@ function row:GetElementData()
   local recipeID = self.recipeID
   return { GetData = function() return { recipeInfo = { recipeID = recipeID } } end }
 end
-function row:CreateFontString() return FontString() end
+function row:CreateFontString()
+  self.fontStringCount = (self.fontStringCount or 0) + 1
+  return FontString()
+end
 function row:HookScript(name, callback)
   self.hookCount = self.hookCount + 1
   self.hooks[name] = self.hooks[name] or {}
@@ -163,5 +170,31 @@ Equal(row.Label:GetText(), "Enchant Bracer - Minor Agility", "hiding restores th
 Equal(row.Label:GetWidth(), 180, "hiding restores the Blizzard label width")
 Equal(row.Label:GetWordWrap(), true, "hiding restores Blizzard's word-wrap setting")
 Equal(row.vsProfit:GetText(), "", "hiding clears the added profit text")
+
+-- TrainerSpells uses this same right-edge slot for its own skill/profit overlay. Profiteer yields the slot
+-- and fits the recipe name before it, so the two amounts cannot draw on top of each other.
+setting = true
+row.recipeID = 2
+row.Label:SetText("A Very Long Recipe Name That Needs Space")
+row.Label:SetWidth(180)
+row.Label:SetWordWrap(true)
+row.tsSkillChance = FontString()
+row.tsSkillChance:SetText("+25c")
+initializedCallback(initializedOwner, row, row:GetElementData())
+Equal(row.vsProfit:GetText(), "", "an existing row overlay suppresses Profiteer's duplicate amount")
+Equal(row.fontStringCount, 1, "an existing overlay does not create a second profit font string")
+Equal(row.Label:GetText(), "A Very Long Recipe Name That Needs Space", "overlay compatibility keeps the recipe name")
+Equal(row.Label:GetWidth() < 180, true, "the recipe name leaves room for the existing overlay")
+
+setting = false
+for _, callback in ipairs(listeners.SETTINGS_CHANGED) do callback("professionProfits") end
+Equal(row.vsProfit:GetText(), "", "disabling Profiteer leaves the other add-on's amount visible alone")
+Equal(row.Label:GetWidth() < 180, true, "disabling restores then refits a row still occupied by the other overlay")
+
+setting = true
+row.tsSkillChance:Hide()
+initializedCallback(initializedOwner, row, row:GetElementData())
+Equal(row.Label:GetText(), "A Very Long Recipe Name That Needs Space", "Profiteer restores the recipe name when the other overlay is hidden")
+Equal(row.vsProfit:GetText(), "|cff40ff40+25c|r", "Profiteer's amount returns after the other overlay is hidden")
 
 return assertions

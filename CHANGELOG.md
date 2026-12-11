@@ -3,6 +3,7 @@
 ## 2.5.2
 
 - Profession window: restore Blizzard's full recipe labels, widths and wrapping when profit text is disabled, rows are reused, or rows are hidden.
+- Profession window: avoid duplicate profit text when another add-on already uses the recipe row's right edge.
 - Auction house: coalesce tab overlap checks so repeated open events cannot queue duplicate timers.
 - Added Lua 5.1 syntax, addon manifest and UI regression checks to GitHub Actions.
 

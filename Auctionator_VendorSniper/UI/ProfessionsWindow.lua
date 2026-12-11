@@ -54,8 +54,8 @@ end
 -- Shortens the recipe name (Blizzard's Label, which ends in "..." when cut) so it and the "[7]" craftable
 -- count after it end before our text. Returns false if the row has no position yet.
 local GAP = 6
-local function FitLabel(frame)
-  local label, ours = frame.Label, frame.vsProfit
+local function FitLabel(frame, overlay)
+  local label, ours = frame.Label, overlay or frame.vsProfit
   local text = ours and ours:GetText()
   if not label or not label.SetWidth or not text or text == "" then
     return true
@@ -75,6 +75,29 @@ local function FitLabel(frame)
     label:SetWidth(room)
   end
   return true
+end
+
+-- TrainerSpells also uses this recipe row's right edge for its own skill/profit label. If it is visible,
+-- leave the slot to that overlay instead of drawing Profiteer's amount on top of it.
+local function ExistingRecipeOverlay(frame)
+  local overlay = frame.tsSkillChance
+  if not (overlay and overlay.IsShown and overlay:IsShown() and overlay.GetText) then
+    return nil
+  end
+  local text = overlay:GetText()
+  return type(text) == "string" and text ~= "" and overlay or nil
+end
+
+local function SaveLabel(frame)
+  local label = frame.Label
+  if not (label and label.GetText and label.GetWidth) then
+    return
+  end
+  frame.vsProfitLabelState = {
+    text = label:GetText(),
+    width = label:GetWidth(),
+    wordWrap = label.GetWordWrap and label:GetWordWrap(),
+  }
 end
 
 -- "Enchant Bracer - Minor Agility" -> "Bracer - Minor Agility": the category already says it's an enchant.
@@ -134,15 +157,32 @@ local function Decorate(frame, elementData, extra)
   local data = node and node.GetData and node:GetData()
   local recipeInfo = data and data.recipeInfo
   local recipeID = recipeInfo and recipeInfo.recipeID
+  local restoredLabel = false
   if frame.vsProfitLabelState then
     if frame.vsProfitRecipeID == recipeID then
       RestoreLabel(frame)
+      restoredLabel = true
     else
       -- The row has been rebound. Blizzard has already supplied the new recipe label.
       frame.vsProfitLabelState = nil
     end
   end
   frame.vsProfitRecipeID = recipeID
+  local existingOverlay = ExistingRecipeOverlay(frame)
+  if existingOverlay then
+    if frame.vsProfit then
+      frame.vsProfit:SetText("")
+    end
+    if VS.GetSetting("professionProfits") ~= false or restoredLabel then
+      if not frame.vsProfitLabelState then
+        SaveLabel(frame)
+      end
+      if not FitLabel(frame, existingOverlay) then
+        C_Timer.After(0, function() FitLabel(frame, existingOverlay) end)
+      end
+    end
+    return
+  end
   if not recipeInfo or VS.GetSetting("professionProfits") == false then
     if frame.vsProfit then
       frame.vsProfit:SetText("")
@@ -156,11 +196,7 @@ local function Decorate(frame, elementData, extra)
   end
   local label = frame.Label
   if label and label.GetText and label.GetWidth then
-    frame.vsProfitLabelState = {
-      text = label:GetText(),
-      width = label:GetWidth(),
-      wordWrap = label.GetWordWrap and label:GetWordWrap(),
-    }
+    SaveLabel(frame)
   end
   local ok, text = pcall(ProfitText, recipeInfo.recipeID)
   frame.vsProfit:SetText(ok and text or "")
