@@ -8,7 +8,7 @@ An unofficial companion add-on for [Auctionator](https://www.curseforge.com/wow/
 
 **Highly customisable:** most features can be turned on or off in the options, so you only get the parts you want.
 
-The add-on adds one **Profiteer** tab to the auction house, with **Vendor Deals**, **Crafting**, **Mat Sniper**, **Merchant's Favor** and **Writs** as tabs inside it.
+The add-on adds one **Profiteer** tab to the auction house, with **Vendor Deals**, **Gear**, **Crafting**, **Mat Sniper**, **Merchant's Favor**, **Writs** and **Darkmoon** as tabs inside it.
 
 ## Vendor Deals
 
@@ -24,6 +24,19 @@ Lists every auction selling for less than a vendor will pay for it, or less than
 - **Sell to vendor**: what you buy is sold automatically the next time you talk to a merchant. Only the units you bought are sold, never copies you already had.
 - Set a minimum profit per item (click it on the tab) and an optional spending cap per session.
 - **Key bindings** for Buy, Skip, Scan/Stop and the Profits window, under **Options > Keybindings > Profiteer**.
+
+## Gear
+
+Finds leveling gear on the auction house for about what a vendor pays for it, so you can wear it for a few levels and sell it back for nearly what you paid.
+
+![The Gear tab: leveling gear at or near vendor price, sorted by required level](https://raw.githubusercontent.com/Havokzz/Auctionator_VendorSniper/main/media/screenshots/gear-tab.png)
+
+- Uses the same scan as Vendor Deals. Set the **required level** range (auto is your level -5 to +5; type a range like 20-30 for an alt) and how much above vendor price you'll **pay up to** (for example vendor price + 10%). The **Vs vendor** column shows what wearing a piece really costs you.
+- **Upgrades only**: just gear better than what you're wearing. With [Forever Leveling BiS](https://www.curseforge.com/wow/addons/forever-leveling-bis) installed (pick your spec with /bis), its scores for your spec decide; without it, Polestar's or the item level.
+- **Suffix**: each "of the ..." version is listed on its own, with its stats in the tooltip. Pick the suffixes your class wants, like of the Eagle. Gear with fixed stats always shows.
+- **Usable only** hides gear your class can never wear. Gear you can learn to use (a weapon skill, or mail or plate at 40) stays, marked (learn), and its tooltip says where to learn it.
+- **Crafts**: gear you or your alts can craft for no more than that is listed too, marked (c). Click it to search the materials.
+- Click a column header to sort. **Buy** and the Buy key buy from this list, checking the live price first. Gear bought here is never sold to a vendor automatically.
 
 ## Profits
 
@@ -84,7 +97,7 @@ The **Writs** tab ranks Craftsman's Writ orders by what a point of supply factio
 ![The Writs tab: writ orders with their zone, reputation and gold per reputation](https://raw.githubusercontent.com/Havokzz/Auctionator_VendorSniper/main/media/screenshots/craftsman-writs.png)
 
 - For each order: the zone where it's handed in, the reputation, the order's auction house price, the cheapest way to get the item it asks for (auction house, vendor, or crafting it yourself), the Coin Pouch, and the gold **per rep**. A green + means the coin pays more than the order costs.
-- Run **Update prices** once so the add-on learns the items the orders ask for. Each order counts once a day.
+- Run **Update prices** once so the add-on learns the items the orders ask for. Each order counts once per character: orders you've done fade out at the bottom. Click **Zone** to group the orders by zone, to buy everything for one zone in one go.
 
 ## Merchants
 
