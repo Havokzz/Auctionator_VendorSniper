@@ -229,7 +229,9 @@ end
 -- finds nothing, a plain key for the item ID is tried once.
 local function NoResults()
   VS.Debug("buy: no results for %s", target.name or target.itemID)
-  if not target.triedPlainKey then
+  -- (not for a deal that's one version of an item, like the Gear tab's "of the Eagle" ones: a plain key finds
+  -- any version)
+  if not target.triedPlainKey and not target.exactKey then
     target.triedPlainKey = true
     local key = target.itemKey
     if key and ((key.itemLevel or 0) > 0 or (key.itemSuffix or 0) > 0) then

@@ -7,6 +7,7 @@
 ## X-Curse-Project-ID: 1816761
 ## IconTexture: Interface\Icons\INV_Misc_Coin_02
 ## Dependencies: Auctionator
+## OptionalDeps: ForeverLevelingBiS
 ## SavedVariables: VendorSniperDB
 ## Category: Auctions
 ## AddonCompartmentFunc: VendorSniper_OnAddonCompartmentClick

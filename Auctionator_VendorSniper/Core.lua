@@ -27,6 +27,8 @@ local DEFAULTS = {
   gearOverFlat = 0,          -- Gear tab: copper an item may cost above its vendor price
   gearOverPercent = 0,       -- Gear tab: or this percent of its vendor price, whichever allows more
   gearUsableOnly = true,     -- Gear tab: leave out gear this character can't use
+  gearIncludeCrafts = true,  -- Gear tab: also gear your characters can craft for no more than the allowance
+  gearUpgradesOnly = true,   -- Gear tab: only gear better than what this character wears (Gear.Upgrade)
   gearSort = "reqLevel",     -- Gear tab: the list's order (Gear.SORTS), also the order the Buy button buys in
   gearSortDescending = false,
 }

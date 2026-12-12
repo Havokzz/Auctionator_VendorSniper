@@ -4,7 +4,7 @@ local _, VS = ...
 -- for them, in a required level range, to wear for a few levels and sell to a vendor once outleveled.
 --
 -- Built from the Vendor Deals scan (Scan.Current): every item on sale with its cheapest price. An item is
--- listed when that price is at most its vendor price plus your allowance ("Max over vendor": a fixed amount
+-- listed when that price is at most its vendor price plus your allowance ("Pay up to": a fixed amount
 -- and/or a percentage of the vendor price, whichever allows more; 0 = only at or below vendor price). The
 -- Buy button buys from this list the same way it buys vendor deals (Buy.UseList), each item checked live
 -- first, and never pays more than that.
@@ -14,13 +14,20 @@ local _, VS = ...
 -- profit (sellPrice - price; below 0 = what wearing it costs you), via = "gear", reqLevel, itemLevel,
 -- equipLoc, slot (text), usable }.
 --
--- Saved settings: gearOverFlat (copper), gearOverPercent, gearUsableOnly, gearSort / gearSortDescending
--- (reqLevel, itemLevel, price, over), gearLevelFrom / gearLevelTo (nil = around your level).
+-- Crafting counts too (gearIncludeCrafts): gear one of your characters can craft (the recipes Recipes.lua saved,
+-- from every character whose profession window was opened) for materials costing at most the same. Each item
+-- is listed once, the cheapest way: a crafted one is a deal with via = "craft", price = the materials' cost,
+-- and craft = { crafter, profession, output, name, reagents } (for Crafting.SearchReagents). The Buy button
+-- can't craft, so it buys from VS.gearBuyable: the list without them.
+--
+-- Saved settings: gearOverFlat (copper), gearOverPercent, gearUsableOnly, gearIncludeCrafts, gearSort /
+-- gearSortDescending (reqLevel, itemLevel, price, over), gearLevelFrom / gearLevelTo (nil = around your level).
 
 VS.Gear = {}
 local Gear = VS.Gear
 
 VS.gear = {}
+VS.gearBuyable = {}
 
 local GetItemInfo = C_Item.GetItemInfo
 local WEAPON, ARMOR = 2, 4
@@ -29,8 +36,167 @@ local NOT_GEAR = { INVTYPE_BODY = true, INVTYPE_TABARD = true, INVTYPE_NON_EQUIP
   INVTYPE_QUIVER = true, INVTYPE_AMMO = true }
 
 local deals = {}     -- itemID -> deal, kept across rebuilds so the Buy button keeps working on the same object
-local removedAt = {} -- itemID -> GetTime() the buy flow found nothing left to buy
-local livePrice = {} -- itemID -> the price the buy flow saw live (newer than the scan's)
+local craftDeals = {} -- itemID -> crafted deal, kept the same way
+-- keyed by the deal's key: its itemID, or "itemID:suffix" for one version of random-suffix gear
+local removedAt = {} -- key -> GetTime() the buy flow found nothing left to buy
+local livePrice = {} -- key -> the price the buy flow saw live (newer than the scan's)
+local suffixNames = {} -- "itemID:suffix" -> "of the Eagle", once the game has sent the version's name
+
+-- A random-suffix version's suffix ("of the Eagle"), from its full name minus the item's own; nil until the
+-- game has sent the name (ITEM_KEY_ITEM_INFO_RECEIVED). Also returns the full name.
+local function SuffixName(key, itemKey, baseName)
+  local known = suffixNames[key]
+  if known then
+    return known[1], known[2]
+  end
+  local keyInfo = C_AuctionHouse.GetItemKeyInfo and C_AuctionHouse.GetItemKeyInfo(itemKey)
+  local full = keyInfo and keyInfo.itemName
+  if not (full and baseName) then
+    return nil, full
+  end
+  local suffix = full:sub(1, #baseName) == baseName and strtrim(full:sub(#baseName + 1)) or full
+  if suffix == "" then
+    suffix = nil
+  end
+  suffixNames[key] = { suffix, full }
+  return suffix, full
+end
+
+-- Upgrades --------------------------------------------------------------------------------------
+-- "Upgrades only" (gearUpgradesOnly): better than what this character wears in that slot, judged by the best
+-- of what's installed:
+--   1. Forever Leveling BiS (by Timearc), through its public API ForeverLevelingBiS_API, which any add-on may
+--      call (its terms; nothing of it is copied here): the item's gain over the worn gear in its score
+--      points, for the main spec picked in it (/bis). Gear wearable only at a higher level gets its "later"
+--      gain. An upgrade gains at least its UPGRADE_GAIN, as its own green bag arrow.
+--   2. Without it: a higher item level than the worn piece (the weaker of two rings or trinkets, the main hand
+--      for a two-hander), or an empty slot.
+-- Random-suffix gear is asked about with its version's link, so its "of the Eagle" stats count.
+
+local SLOTS = {
+  INVTYPE_HEAD = { 1 }, INVTYPE_NECK = { 2 }, INVTYPE_SHOULDER = { 3 }, INVTYPE_CHEST = { 5 }, INVTYPE_ROBE = { 5 },
+  INVTYPE_WAIST = { 6 }, INVTYPE_LEGS = { 7 }, INVTYPE_FEET = { 8 }, INVTYPE_WRIST = { 9 }, INVTYPE_HAND = { 10 },
+  INVTYPE_FINGER = { 11, 12 }, INVTYPE_TRINKET = { 13, 14 }, INVTYPE_CLOAK = { 15 }, INVTYPE_WEAPON = { 16, 17 },
+  INVTYPE_2HWEAPON = { 16 }, INVTYPE_WEAPONMAINHAND = { 16 }, INVTYPE_WEAPONOFFHAND = { 17 },
+  INVTYPE_SHIELD = { 17 }, INVTYPE_HOLDABLE = { 17 }, INVTYPE_RANGED = { 18 }, INVTYPE_RANGEDRIGHT = { 18 },
+  INVTYPE_THROWN = { 18 }, INVTYPE_RELIC = { 18 },
+}
+
+local function EquippedLevel(slot)
+  local link = GetInventoryItemLink("player", slot)
+  if not link then
+    return 0
+  end
+  return (C_Item.GetDetailedItemLevelInfo and C_Item.GetDetailedItemLevelInfo(link)) or 0
+end
+
+-- Forever Leveling BiS's API, when installed (version 2 and later have GetGain).
+local function FLB()
+  local api = _G.ForeverLevelingBiS_API
+  if type(api) == "table" and (tonumber(api.version) or 1) >= 2 and type(api.GetGain) == "function" then
+    return api
+  end
+end
+Gear.HasFLB = function() return FLB() ~= nil end
+
+function Gear.UpgradeSource()
+  return FLB() and "Forever Leveling BiS" or "item level"
+end
+
+-- Its answers change with gear, level, spec and weights: the list is checked again then.
+local listening = false
+local function ListenToFLB(api)
+  if not listening and type(api.OnChanged) == "function" then
+    listening = true
+    pcall(api.OnChanged, function()
+      Gear.RebuildSoon()
+    end)
+  end
+end
+
+-- An item's link, for a random-suffix version that version's (its stats are in the suffix). Nil while the game
+-- hasn't loaded it: the plain item's link would have none of the version's stats.
+local function VersionLink(itemID, suffix)
+  if suffix then
+    local _, link = GetItemInfo(("item:%d::::::%d"):format(itemID, suffix))
+    return link
+  end
+  local _, link = GetItemInfo(itemID)
+  return link
+end
+
+local function ByFLB(api, link, usableNow)
+  ListenToFLB(api)
+  local ok, gain, loading = pcall(api.GetGain, link)
+  if not ok then
+    return "skip"
+  end
+  if loading == true then
+    return "pending"
+  end
+  local later = false
+  if gain == nil then
+    -- not wearable now: its gain for when it can be (a level to reach)
+    local okLater, laterGain, laterLoading = pcall(api.GetGain, link, nil, { later = true })
+    if okLater and laterLoading == true then
+      return "pending"
+    end
+    gain, later = okLater and laterGain or nil, true
+  end
+  if type(gain) ~= "number" then
+    -- no gain at all: not wearable for this spec, or armor its Armor type setting leaves out. Gear with a skill
+    -- to learn first (Gear tab's "(learn)") gets no verdict either way.
+    if usableNow then
+      return false, "not for your spec in Forever Leveling BiS"
+    end
+    return nil
+  end
+  local least = tonumber(api.UPGRADE_GAIN) or 0
+  return gain > 0 and gain >= least, ("%+.1f points%s"):format(gain, later and ", once you can wear it" or "")
+end
+
+local function ByItemLevel(info)
+  local slots = SLOTS[info.equipLoc]
+  if not slots then
+    return true
+  end
+  local worn
+  for _, slot in ipairs(slots) do
+    local level = EquippedLevel(slot)
+    worn = worn and math.min(worn, level) or level
+  end
+  if worn == 0 then
+    return true, "empty slot"
+  end
+  local gain = info.itemLevel - worn
+  return gain > 0, ("item level %+d"):format(gain)
+end
+
+-- Is it better than what's worn? -> true/false, "pending" while the answer waits on item data (a scan loads
+-- thousands: with Upgrades only on, such gear stays hidden until it's answered, rather than showing for a
+-- moment), or nil when there's no verdict (gear with a skill to learn first); and the gain as text.
+-- usableNow: this character can wear it once it reaches its level (no skill
+-- to learn first).
+function Gear.Upgrade(itemID, suffix, info, usableNow)
+  local link = VersionLink(itemID, suffix)
+  local api = FLB()
+  if api then
+    if not link then
+      return "pending"
+    end
+    local verdict, text = ByFLB(api, link, usableNow)
+    if verdict ~= "skip" then
+      return verdict, text
+    end
+  end
+  return ByItemLevel(info)
+end
+
+-- The suffixes picked in the tab's Suffix filter (VendorSniperDB.gearSuffixes: name -> true), or nil = all.
+function Gear.SuffixFilter()
+  local picked = VS.GetSetting("gearSuffixes")
+  return picked and next(picked) and picked or nil
+end
 
 -- Can this character use it? --------------------------------------------------------------------------
 -- From the proficiencies the character knows: each armor type and weapon skill is a spell (learned with the
@@ -54,23 +220,111 @@ local function CanTell()
 end
 Gear.CanTellUsable = CanTell
 
+-- What each class can learn on Forever, and where. Weapons (item subclasses) a class can train; Forever lets
+-- rogues use one-handed axes and druids polearms. Mail (3) or plate (4) is learned from the class trainer at
+-- level 40; Dual Wield from the class trainer at a level (shamans get it from a talent). Weapon skills come
+-- from the weapon masters in the capitals (polearms from level 20). Checked against Polestar's notes on
+-- Forever's trainers (the facts only).
+local CLASS_WEAPONS = {
+  WARRIOR = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 13, 15, 16, 18 },
+  PALADIN = { 0, 1, 4, 5, 6, 7, 8 },
+  HUNTER = { 0, 1, 2, 3, 6, 7, 8, 10, 13, 15, 16, 18 },
+  ROGUE = { 0, 2, 3, 4, 7, 13, 15, 16, 18 },
+  PRIEST = { 4, 10, 15, 19 },
+  SHAMAN = { 0, 1, 4, 5, 10, 13, 15 },
+  MAGE = { 7, 10, 15, 19 },
+  WARLOCK = { 7, 10, 15, 19 },
+  DRUID = { 4, 5, 6, 10, 13, 15 },
+}
+local ARMOR_AT_40 = { WARRIOR = 4, PALADIN = 4, HUNTER = 3, SHAMAN = 3 }
+local DUAL_WIELD_AT = { WARRIOR = 20, HUNTER = 20, ROGUE = 10 }
+local WEAPON_NAMES = {
+  [0] = "One-Handed Axes", [1] = "Two-Handed Axes", [2] = "Bows", [3] = "Guns", [4] = "One-Handed Maces",
+  [5] = "Two-Handed Maces", [6] = "Polearms", [7] = "One-Handed Swords", [8] = "Two-Handed Swords", [10] = "Staves",
+  [13] = "Fist Weapons", [15] = "Daggers", [16] = "Thrown", [18] = "Crossbows", [19] = "Wands",
+}
+local ARMOR_NAMES = { [3] = "Mail", [4] = "Plate Mail" }
+local WEAPON_MASTERS = {
+  Alliance = {
+    { "Woo Ping", "Stormwind", { 6, 7, 8, 10, 15, 18 } },
+    { "Buliwyf Stonehand", "Ironforge", { 0, 1, 3, 4, 5, 13 } },
+    { "Bixi Wobblebonk", "Ironforge", { 15, 16, 18 } },
+    { "Ilyenia Moonfire", "Darnassus", { 2, 10, 13, 15, 16 } },
+  },
+  Horde = {
+    { "Hanashi", "Orgrimmar", { 0, 1, 2, 10, 16 } },
+    { "Sayoc", "Orgrimmar", { 0, 1, 2, 13, 15, 16 } },
+    { "Ansekhwa", "Thunder Bluff", { 3, 4, 5, 10 } },
+    { "Archibald", "Undercity", { 6, 7, 8, 15, 18 } },
+  },
+}
+local POLEARM_LEVEL = 20
+
+local function Has(list, value)
+  for _, entry in ipairs(list or {}) do
+    if entry == value then
+      return true
+    end
+  end
+  return false
+end
+
+-- Where to learn a weapon skill: "Woo Ping (Stormwind)", the masters of your side that teach it.
+local function WeaponMasters(subclassID)
+  local where = {}
+  local faction = UnitFactionGroup("player")
+  for side, masters in pairs(WEAPON_MASTERS) do
+    if not faction or faction == side or not WEAPON_MASTERS[faction] then
+      for _, master in ipairs(masters) do
+        if Has(master[3], subclassID) then
+          where[#where + 1] = ("%s (%s)"):format(master[1], master[2])
+        end
+      end
+    end
+  end
+  return #where > 0 and table.concat(where, " or ") or "a weapon master"
+end
+
+-- -> usable now, and when not: how this character can learn to use it (text), or nil when it never can.
 local function Usable(classID, subclassID, equipLoc)
   if not CanTell() then
     return true
   end
+  local class = select(2, UnitClass("player"))
+  local level = UnitLevel("player") or 1
   if classID == ARMOR then
-    local class = RELIC_CLASSES[subclassID]
-    if class then
-      return select(2, UnitClass("player")) == class
+    local relic = RELIC_CLASSES[subclassID]
+    if relic then
+      return class == relic
     end
     local spell = ARMOR_SPELLS[subclassID]
-    return not spell or Knows(spell)
+    if not spell or Knows(spell) then
+      return true
+    end
+    if ARMOR_AT_40[class] and subclassID <= ARMOR_AT_40[class] and ARMOR_NAMES[subclassID] then
+      return false, ("Learn %s from your class trainer%s."):format(ARMOR_NAMES[subclassID],
+        level < 40 and " at level 40" or "")
+    end
+    return false
   end
   local spell = WEAPON_SPELLS[subclassID]
   if spell and not Knows(spell) then
+    if not (class and Has(CLASS_WEAPONS[class], subclassID)) then
+      return false
+    end
+    local from = subclassID == 6 and level < POLEARM_LEVEL and (" at level " .. POLEARM_LEVEL) or ""
+    return false, ("Learn %s from %s%s."):format(WEAPON_NAMES[subclassID] or "it", WeaponMasters(subclassID), from)
+  end
+  if equipLoc == "INVTYPE_WEAPONOFFHAND" and not Knows(DUAL_WIELD) then
+    if DUAL_WIELD_AT[class] then
+      return false, ("Learn Dual Wield from your class trainer%s."):format(level < DUAL_WIELD_AT[class]
+        and (" at level " .. DUAL_WIELD_AT[class]) or "")
+    elseif class == "SHAMAN" then
+      return false, "Needs the Dual Wield talent."
+    end
     return false
   end
-  return equipLoc ~= "INVTYPE_WEAPONOFFHAND" or Knows(DUAL_WIELD)
+  return true
 end
 
 -- Settings ---------------------------------------------------------------------------------------
@@ -144,13 +398,14 @@ local function Static(itemID)
   if known ~= nil then
     return known
   end
-  local name, _, _, itemLevel, reqLevel, _, subType, _, equipLoc, _, sellPrice, classID, subclassID =
+  local name, _, quality, itemLevel, reqLevel, _, subType, _, equipLoc, _, sellPrice, classID, subclassID =
     GetItemInfo(itemID)
   if not name then
     return nil
   end
+  -- grey (poor) gear is never worth wearing
   if (classID ~= WEAPON and classID ~= ARMOR) or not equipLoc or equipLoc == "" or NOT_GEAR[equipLoc]
-    or (sellPrice or 0) <= 0 then
+    or (sellPrice or 0) <= 0 or (quality or 1) < 1 then
     static[itemID] = false
     return false
   end
@@ -160,43 +415,227 @@ local function Static(itemID)
   return known
 end
 
+-- Gear your characters can craft, in the level range: itemID -> { cost (per item), crafter, profession,
+-- output, name, reagents }, the cheapest crafter for each (this character first when it costs the same).
+-- Recipes with a reagent that has no price are left out; the second value counts them (items, not recipes).
+local function Crafts(from, to)
+  local crafts, unpriced = {}, {}
+  local me = VS.Recipes.CharacterKey()
+  for key, character in pairs(VendorSniperDB.characters or {}) do
+    for professionName, profession in pairs(character.professions or {}) do
+      for _, recipe in pairs(profession.recipes or {}) do
+        local info = recipe.output and Static(recipe.output)
+        if info == nil and recipe.output then
+          C_Item.RequestLoadItemDataByID(recipe.output) -- listed once it loads (GET_ITEM_INFO_RECEIVED)
+        end
+        if info and info.reqLevel >= from and info.reqLevel <= to and (recipe.made or 0) > 0 then
+          local cost, reagents = 0, {}
+          for _, reagent in ipairs(recipe.reagents or {}) do
+            local price, source = VS.Prices.Cheapest(reagent.itemID)
+            if not price then
+              cost = nil
+              unpriced[recipe.output] = true
+              break
+            end
+            cost = cost + price * reagent.quantity
+            reagents[#reagents + 1] = { itemID = reagent.itemID, quantity = reagent.quantity, price = price,
+              source = source }
+          end
+          local each = cost and math.floor(cost / recipe.made + 0.5)
+          local known = crafts[recipe.output]
+          if each and (not known or each < known.cost or (each == known.cost and key == me)) then
+            crafts[recipe.output] = { cost = each, crafter = key:match("^[^-]+") or key, mine = key == me,
+              profession = professionName, output = recipe.output, name = recipe.name, reagents = reagents }
+          end
+        end
+      end
+    end
+  end
+  local missing = 0
+  for itemID in pairs(unpriced) do
+    if not crafts[itemID] then
+      missing = missing + 1
+    end
+  end
+  return crafts, missing
+end
+
+-- A crafted deal (see the notes at the top). onSale: how many are on the auction house, at any price.
+local function CraftDeal(itemID, info, craft, maxPay, usable, onSale)
+  local deal = craftDeals[itemID] or { itemID = itemID }
+  local name, link, quality = GetItemInfo(itemID)
+  deal.name, deal.link = name or craft.name or deal.name or ("item " .. itemID), link or deal.link
+  deal.quality = quality or deal.quality
+  deal.icon = C_Item.GetItemIconByID(itemID)
+  deal.sellPrice, deal.worth, deal.value = info.sellPrice, info.sellPrice, maxPay
+  deal.price, deal.onSale, deal.profit = craft.cost, onSale or 0, info.sellPrice - craft.cost
+  deal.via, deal.craft = "craft", craft
+  deal.reqLevel, deal.itemLevel = info.reqLevel, info.itemLevel
+  deal.equipLoc, deal.slot, deal.usable = info.equipLoc, info.slot, usable
+  return deal
+end
+
 -- replaced = the buy flow should start over from the top of the list.
 function Gear.Rebuild(replaced)
   local scan = VS.Scan.Current()
   local list = {}
+  local from, to = Gear.LevelRange()
+  local usableOnly = VS.GetSetting("gearUsableOnly")
+  local crafts, unpriced = {}, 0
+  if VS.GetSetting("gearIncludeCrafts") then
+    crafts, unpriced = Crafts(from, to)
+  end
+  local byItem = {} -- itemID -> the place in list of its cheapest row
+  local picked = Gear.SuffixFilter()
+  local upgradesOnly = VS.GetSetting("gearUpgradesOnly")
+  local seen = {} -- suffix names of the versions in range and price, for the Suffix filter's menu
   if scan then
-    local from, to = Gear.LevelRange()
-    local usableOnly = VS.GetSetting("gearUsableOnly")
     local keep = {}
+    -- one row per item, or per version of random-suffix gear ("of the Eagle"): its stats are in the suffix,
+    -- so each version is listed, named and bought (the Buy button searches that version only) on its own
+    local function Add(itemID, item, info, version, suffix)
+      local key = suffix and (itemID .. ":" .. suffix) or itemID
+      if (removedAt[key] or 0) >= scan.startedAt then
+        return
+      end
+      local price = livePrice[key] or version.price
+      local maxPay = Gear.MaxPay(info.sellPrice)
+      if price > maxPay then
+        return
+      end
+      -- gear this character can learn to use (a weapon skill, plate at 40) stays, marked with where to learn it
+      local usable, learn = Usable(info.classID, info.subclassID, info.equipLoc)
+      if not (usable or learn or not usableOnly) then
+        return
+      end
+      local name, link, quality = GetItemInfo(itemID)
+      local suffixName, fullName
+      if suffix then
+        suffixName, fullName = SuffixName(key, version.itemKey, name)
+        if suffixName then
+          seen[suffixName] = true
+        end
+        -- only gear with a suffix is filtered; a version whose name hasn't arrived yet can't be matched, so
+        -- it's left out until it has (ITEM_KEY_ITEM_INFO_RECEIVED rebuilds the list)
+        if picked and not (suffixName and picked[suffixName]) then
+          return
+        end
+      end
+      local upgrade, upgradeText = Gear.Upgrade(itemID, suffix, info, usable)
+      if upgradesOnly and (upgrade == false or upgrade == "pending") then
+        return
+      end
+      if upgrade == "pending" then
+        upgrade = nil
+      end
+      local deal = deals[key] or { itemID = itemID, key = key }
+      keep[key] = deal
+      deal.upgrade, deal.upgradeText = upgrade, upgradeText
+      if deal.price ~= price then
+        deal.buyUnits, deal.totalProfit = nil, nil
+      end
+      -- the item can leave the client's cache (a scan loads thousands): keep the name it had
+      deal.itemKey, deal.link, deal.quality = version.itemKey, link or deal.link, quality or deal.quality
+      deal.name = name or deal.name or fullName or ("item " .. itemID)
+      deal.suffix, deal.suffixName, deal.keyName, deal.exactKey = suffix, suffixName, fullName, suffix ~= nil
+      deal.icon = C_Item.GetItemIconByID(itemID)
+      deal.sellPrice, deal.worth, deal.value = info.sellPrice, info.sellPrice, maxPay
+      deal.price, deal.onSale, deal.profit = price, version.onSale, info.sellPrice - price
+      deal.via, deal.stackable = "gear", false
+      deal.reqLevel, deal.itemLevel = info.reqLevel, info.itemLevel
+      deal.equipLoc, deal.slot, deal.usable, deal.learn = info.equipLoc, info.slot, usable, learn
+      deal.craft = crafts[itemID] -- crafting it, for the tooltip (dearer than buying, or it replaces this)
+      list[#list + 1] = deal
+      if not byItem[itemID] or price < list[byItem[itemID]].price then
+        byItem[itemID] = #list
+      end
+    end
     for _, itemID in ipairs(scan.order) do
       local item = scan.items[itemID]
-      local info = item and (removedAt[itemID] or 0) < scan.startedAt and Static(itemID)
+      local info = item and Static(itemID)
       if info and info.reqLevel >= from and info.reqLevel <= to then
-        local price = livePrice[itemID] or item.price
-        local maxPay = Gear.MaxPay(info.sellPrice)
-        local usable = price <= maxPay and Usable(info.classID, info.subclassID, info.equipLoc)
-        if price <= maxPay and (usable or not usableOnly) then
-          local deal = deals[itemID] or { itemID = itemID }
-          keep[itemID] = deal
-          if deal.price ~= price then
-            deal.buyUnits, deal.totalProfit = nil, nil
+        if item.versions then
+          for suffix, version in pairs(item.versions) do
+            Add(itemID, item, info, version, suffix)
           end
-          local name, link, quality = GetItemInfo(itemID)
-          deal.itemKey, deal.name, deal.link, deal.quality = item.itemKey, name or deal.name, link or deal.link, quality
-          deal.icon = C_Item.GetItemIconByID(itemID)
-          deal.sellPrice, deal.worth, deal.value = info.sellPrice, info.sellPrice, maxPay
-          deal.price, deal.onSale, deal.profit = price, item.onSale, info.sellPrice - price
-          deal.via, deal.stackable = "gear", false
-          deal.reqLevel, deal.itemLevel = info.reqLevel, info.itemLevel
-          deal.equipLoc, deal.slot, deal.usable = info.equipLoc, info.slot, usable
-          list[#list + 1] = deal
+        else
+          Add(itemID, item, info, item, nil)
         end
       end
     end
     deals = keep
   end
+  -- crafted: listed when the materials cost no more than the allowance, and less than buying one. Why the
+  -- others aren't is counted for the tab (Gear.craftStats), with the one closest to fitting.
+  local keepCrafts = {}
+  local stats = { inRange = 0, listed = 0, tooDear = 0, cheaperToBuy = 0, unusable = 0, notUpgrade = 0,
+    unpriced = unpriced }
+  for itemID, craft in pairs(crafts) do
+    local info = Static(itemID)
+    local maxPay = info and Gear.MaxPay(info.sellPrice)
+    local usable, learn
+    if info then
+      usable, learn = Usable(info.classID, info.subclassID, info.equipLoc)
+    end
+    local place = byItem[itemID]
+    local upgrade, upgradeText
+    if info then
+      upgrade, upgradeText = Gear.Upgrade(itemID, nil, info, usable)
+    end
+    if info then
+      stats.inRange = stats.inRange + 1
+      if not (usable or learn) and usableOnly then
+        stats.unusable = stats.unusable + 1
+      elseif upgradesOnly and (upgrade == false or upgrade == "pending") then
+        stats.notUpgrade = stats.notUpgrade + 1
+      elseif craft.cost > maxPay then
+        stats.tooDear = stats.tooDear + 1
+        local over = (craft.cost - info.sellPrice) / info.sellPrice
+        if not stats.closest or over < stats.closest.over then
+          stats.closest = { itemID = itemID, name = GetItemInfo(itemID) or craft.name, over = over, cost = craft.cost,
+            sellPrice = info.sellPrice }
+        end
+      elseif place and craft.cost >= list[place].price then
+        stats.cheaperToBuy = stats.cheaperToBuy + 1
+      else
+        stats.listed = stats.listed + 1
+      end
+    end
+    local notUpgrade = upgradesOnly and (upgrade == false or upgrade == "pending")
+    if info and craft.cost <= maxPay and (usable or learn or not usableOnly) and not notUpgrade
+      and (not place or craft.cost < list[place].price) then
+      local item = scan and scan.items[itemID]
+      local deal = CraftDeal(itemID, info, craft, maxPay, usable, item and item.onSale)
+      deal.upgrade, deal.upgradeText, deal.learn = upgrade ~= "pending" and upgrade or nil, upgradeText, learn
+      keepCrafts[itemID] = deal
+      if place then
+        list[place] = deal -- cheaper to craft than to buy
+      else
+        list[#list + 1] = deal
+      end
+    end
+  end
+  craftDeals = keepCrafts
+  Gear.craftStats = VS.GetSetting("gearIncludeCrafts") and stats or nil
+  local suffixes = {}
+  for suffixName in pairs(seen) do
+    suffixes[#suffixes + 1] = suffixName
+  end
+  for suffixName in pairs(picked or {}) do
+    if not seen[suffixName] then
+      suffixes[#suffixes + 1] = suffixName -- picked, though none is on sale right now
+    end
+  end
+  table.sort(suffixes)
+  Gear.suffixes = suffixes
   SortGear(list)
-  VS.gear = list
+  local buyable = {}
+  for _, deal in ipairs(list) do
+    if deal.via ~= "craft" then
+      buyable[#buyable + 1] = deal
+    end
+  end
+  VS.gear, VS.gearBuyable = list, buyable
   VS.Fire("GEAR_CHANGED", replaced)
 end
 
@@ -225,22 +664,28 @@ function Gear.SetWatching(on)
 end
 
 -- The list the Buy button works on while the Gear tab is open (see Buy.UseList).
-Gear.LIST = {
-  list = function() return VS.gear end,
-  remove = function(deal)
-    removedAt[deal.itemID] = GetTime()
-    deals[deal.itemID] = nil
-    for i, other in ipairs(VS.gear) do
-      if other == deal then
-        table.remove(VS.gear, i)
-        VS.Fire("GEAR_CHANGED")
-        return
-      end
+local function Drop(list, deal)
+  for i, other in ipairs(list) do
+    if other == deal then
+      table.remove(list, i)
+      return
     end
+  end
+end
+
+Gear.LIST = {
+  list = function() return VS.gearBuyable end,
+  remove = function(deal)
+    removedAt[deal.key or deal.itemID] = GetTime()
+    deals[deal.key or deal.itemID] = nil
+    Drop(VS.gear, deal)
+    Drop(VS.gearBuyable, deal)
+    VS.Fire("GEAR_CHANGED")
   end,
   update = function(deal)
-    livePrice[deal.itemID] = deal.price
+    livePrice[deal.key or deal.itemID] = deal.price
     SortGear(VS.gear)
+    SortGear(VS.gearBuyable)
     VS.Fire("GEAR_CHANGED")
   end,
   minProfit = function() return 0 end, -- anything up to the deal's value (vendor price + allowance)
@@ -278,8 +723,18 @@ end)
 local events = CreateFrame("Frame")
 events:RegisterEvent("PLAYER_LEVEL_UP")
 VS.SafeRegister(events, "LEARNED_SPELL_IN_TAB")
-events:SetScript("OnEvent", function()
-  if watching then
+events:RegisterEvent("GET_ITEM_INFO_RECEIVED") -- a crafted item's data arrived
+VS.SafeRegister(events, "ITEM_KEY_ITEM_INFO_RECEIVED") -- a suffixed listing's name arrived
+events:RegisterEvent("PLAYER_EQUIPMENT_CHANGED") -- what's an upgrade changed
+events:SetScript("OnEvent", function(_, event)
+  if event == "GET_ITEM_INFO_RECEIVED" or event == "ITEM_KEY_ITEM_INFO_RECEIVED"
+    or event == "PLAYER_EQUIPMENT_CHANGED" then
+    Gear.RebuildSoon()
+  elseif watching then
     C_Timer.After(1, function() Gear.Rebuild() end)
   end
 end)
+-- new recipes seen in a profession window, or new prices
+VS.On("CRAFTING_CHANGED", function() Gear.RebuildSoon() end)
+VS.On("RECIPES_CHANGED", function() Gear.RebuildSoon() end)
+VS.On("PRICES_UPDATED", function() Gear.RebuildSoon() end)

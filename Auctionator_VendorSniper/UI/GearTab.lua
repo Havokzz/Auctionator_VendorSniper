@@ -1,14 +1,15 @@
 local _, VS = ...
 
--- The "Gear" tab: leveling gear on the auction house for little more than a vendor pays for it (Gear.lua),
--- in a required level range, sorted by level. Uses the Vendor Deals scan; the Buy button and key buy from
--- this list while the tab is open (Buy.UseList).
+-- The "Gear" tab: leveling gear on the auction house, or crafted by one of your characters, for little more
+-- than a vendor pays for it (Gear.lua), in a required level range, sorted by level. Uses the Vendor Deals scan;
+-- the Buy button and key buy from this list while the tab is open (Buy.UseList), skipping crafted rows: a
+-- click on one searches its materials in Auctionator instead.
 
 local UI = VS.UI
 local Scan, Buy, Gear = VS.Scan, VS.Buy, VS.Gear
 
 local ROW_HEIGHT = 20
-local GREY, GREEN, RED, YELLOW = "|cff808080", "|cff40ff40", "|cffff5050", "|cffffd100"
+local GREY, GREEN, RED, YELLOW, ORANGE = "|cff808080", "|cff40ff40", "|cffff5050", "|cffffd100", "|cffff9933"
 
 -- Columns, anchored from the right edge. sort = the Gear.SORTS key a click on the header sorts by.
 local COLUMNS = {
@@ -37,16 +38,17 @@ local function VsVendor(deal)
   return GREY .. "0|r"
 end
 
-local function OverText()
+-- The most you'll pay, as shown above the list: "vendor price + 5%", "vendor price + 1s 10c", or both.
+local function PayUpToText()
   local flat, percent = VS.GetSetting("gearOverFlat") or 0, VS.GetSetting("gearOverPercent") or 0
   if flat > 0 and percent > 0 then
-    return ("%s or %d%%"):format(Money(flat), percent)
+    return ("vendor price + %s or %d%%"):format(Money(flat), percent)
   elseif flat > 0 then
-    return Money(flat)
+    return "vendor price + " .. Money(flat)
   elseif percent > 0 then
-    return percent .. "%"
+    return ("vendor price + %d%%"):format(percent)
   end
-  return "0"
+  return "vendor price"
 end
 
 -- Rows -------------------------------------------------------------------------------------------
@@ -54,13 +56,35 @@ end
 local function ShowRowTooltip(row)
   local deal = row.deal
   GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
-  if deal.link then
-    GameTooltip:SetHyperlink(deal.link)
-  else
-    GameTooltip:SetItemByID(deal.itemID)
+  local key = deal.itemKey
+  -- a suffixed listing: that version, with its stats (the base item has none)
+  local shown = deal.suffix and GameTooltip.SetItemKey
+    and pcall(GameTooltip.SetItemKey, GameTooltip, key.itemID, key.itemLevel or 0, deal.suffix)
+  if not shown then
+    if deal.link then
+      GameTooltip:SetHyperlink(deal.link)
+    else
+      GameTooltip:SetItemByID(deal.itemID)
+    end
+  end
+  if deal.suffix and deal.via ~= "craft" then
+    GameTooltip:AddLine("The cheapest version on sale. Other versions (\"of the ...\") can cost more.", 0.7, 0.7,
+      0.7, true)
   end
   GameTooltip:AddLine(" ")
-  GameTooltip:AddDoubleLine("Cheapest on the auction house", RED .. Money(deal.price) .. "|r", 1, 1, 1)
+  local craft = deal.craft
+  if deal.via == "craft" then
+    GameTooltip:AddLine(("Craft it: %s (%s)"):format(craft.crafter, craft.profession), 1, 0.82, 0)
+    for _, reagent in ipairs(craft.reagents) do
+      local name = C_Item.GetItemInfo(reagent.itemID) or ("item " .. reagent.itemID)
+      GameTooltip:AddDoubleLine(("  %dx %s%s"):format(reagent.quantity, name,
+        reagent.source == "vendor" and " (vendor)" or ""), Money(reagent.price * reagent.quantity),
+        0.8, 0.8, 0.8, 0.8, 0.8, 0.8)
+    end
+    GameTooltip:AddDoubleLine("Materials", RED .. Money(deal.price) .. "|r", 1, 1, 1)
+  else
+    GameTooltip:AddDoubleLine("Cheapest on the auction house", RED .. Money(deal.price) .. "|r", 1, 1, 1)
+  end
   GameTooltip:AddDoubleLine("A vendor pays back", GREEN .. Money(deal.sellPrice) .. "|r", 1, 1, 1)
   local difference = deal.sellPrice - deal.price
   if difference >= 0 then
@@ -70,11 +94,31 @@ local function ShowRowTooltip(row)
     GameTooltip:AddLine(("Wearing it costs %s: what it costs above what a vendor pays back."):format(
       Money(-difference)), 1, 0.82, 0, true)
   end
-  GameTooltip:AddDoubleLine("The most the Buy button pays", Money(deal.value), 0.7, 0.7, 0.7, 0.7, 0.7, 0.7)
-  if not deal.usable then
-    GameTooltip:AddLine("This character can't use it (yet).", 1, 0.5, 0.5)
+  if deal.via ~= "craft" then
+    GameTooltip:AddDoubleLine("The most the Buy button pays", Money(deal.value), 0.7, 0.7, 0.7, 0.7, 0.7, 0.7)
+    if craft then
+      GameTooltip:AddLine(("Crafting it would cost %s in materials (%s, %s)."):format(Money(craft.cost),
+        craft.crafter, craft.profession), 0.7, 0.7, 0.7, true)
+    end
   end
-  GameTooltip:AddLine("Click to buy this one next.", 0.6, 0.8, 1)
+  if deal.upgrade then
+    GameTooltip:AddLine(("Upgrade over what you wear: %s (%s)"):format(deal.upgradeText or "yes",
+      Gear.UpgradeSource()), 0.25, 1, 0.25, true)
+  elseif deal.upgrade == false then
+    GameTooltip:AddLine(("Not an upgrade over what you wear (%s)%s"):format(Gear.UpgradeSource(),
+      deal.upgradeText and (": " .. deal.upgradeText) or ""), 1, 0.5, 0.5, true)
+  end
+  if deal.learn then
+    GameTooltip:AddLine("You can't use it yet: " .. deal.learn, 1, 0.6, 0.2, true)
+  elseif not deal.usable then
+    GameTooltip:AddLine("This character can't use it.", 1, 0.5, 0.5)
+  end
+  if deal.via == "craft" then
+    GameTooltip:AddLine("Click to search the materials in Auctionator's Shopping tab. The Buy button skips"
+      .. " crafted gear.", 0.6, 0.8, 1, true)
+  else
+    GameTooltip:AddLine("Click to buy this one next.", 0.6, 0.8, 1)
+  end
   GameTooltip:Show()
 end
 
@@ -101,7 +145,9 @@ local function BuildRow(row)
     row[column.key] = text
   end
   row:SetScript("OnClick", function(self)
-    if self.deal then
+    if self.deal and self.deal.via == "craft" then
+      VS.Crafting.SearchReagents(self.deal.craft)
+    elseif self.deal then
       Buy.Select(self.deal)
     end
   end)
@@ -124,14 +170,26 @@ local function InitRow(row, deal)
   end
   row.deal = deal
   row.icon:SetTexture(deal.icon)
-  row.name:SetText(deal.link or deal.name)
+  if deal.keyName and deal.via ~= "craft" then
+    local color = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[deal.quality or 1]
+    row.name:SetText((color and color.hex or "") .. deal.keyName .. "|r")
+  else
+    row.name:SetText(deal.link or deal.name)
+  end
   local level = UnitLevel("player") or 1
   -- a level you haven't reached yet in yellow: for later, or for an alt
   row.reqLevel:SetText(deal.reqLevel > level and (YELLOW .. deal.reqLevel .. "|r") or deal.reqLevel)
   row.itemLevel:SetText(deal.itemLevel > 0 and deal.itemLevel or (GREY .. "-|r"))
-  row.slot:SetText(deal.usable and deal.slot or (RED .. deal.slot .. "|r"))
-  row.onSale:SetText(deal.onSale)
-  row.price:SetText(Money(deal.price))
+  -- orange "(learn)": a skill to train first (the tooltip says where); red: never usable by this class
+  if deal.usable then
+    row.slot:SetText(deal.slot)
+  elseif deal.learn then
+    row.slot:SetText(ORANGE .. deal.slot .. " (learn)|r")
+  else
+    row.slot:SetText(RED .. deal.slot .. "|r")
+  end
+  row.onSale:SetText(deal.onSale > 0 and deal.onSale or (GREY .. "-|r"))
+  row.price:SetText(Money(deal.price) .. (deal.via == "craft" and (GREY .. " (c)|r") or ""))
   row.sellPrice:SetText(GREY .. Money(deal.sellPrice) .. "|r")
   row.vsVendor:SetText(VsVendor(deal))
   UpdateSelection(row)
@@ -144,7 +202,7 @@ local function NothingToBuy()
   if state ~= Buy.IDLE or target then
     return false
   end
-  for _, deal in ipairs(VS.gear) do
+  for _, deal in ipairs(VS.gearBuyable) do
     if not Buy.IsSkipped(deal.itemID) then
       return false
     end
@@ -177,6 +235,46 @@ local function BuyButtonState()
   return "", false
 end
 
+-- Crafted gear in a few words, for the status line: how many fit, of those in the level range.
+local function CraftsShort()
+  local stats = Gear.craftStats
+  if not stats then
+    return ""
+  end
+  return ("  |cff808080(crafts: %d of %d fit)|r"):format(stats.listed, stats.inRange)
+end
+
+-- Why crafted gear isn't listed, for the Include crafts tooltip and the empty list.
+local function CraftsWhy()
+  local stats = Gear.craftStats
+  if not stats then
+    return nil
+  end
+  local lines = {}
+  if stats.inRange == 0 then
+    lines[#lines + 1] = "None of your characters' recipes make gear in this level range."
+  end
+  if stats.tooDear > 0 then
+    local closest = stats.closest
+    lines[#lines + 1] = ("%d cost more to craft than Pay up to allows. Closest: %s, whose materials cost %s:"
+      .. " vendor price + %d%%."):format(stats.tooDear, closest.name or "?", Money(closest.cost),
+      math.floor(closest.over * 100 + 0.5))
+  end
+  if stats.cheaperToBuy > 0 then
+    lines[#lines + 1] = ("%d are cheaper to buy (listed as auctions)."):format(stats.cheaperToBuy)
+  end
+  if stats.unusable > 0 then
+    lines[#lines + 1] = ("%d this character can't use."):format(stats.unusable)
+  end
+  if stats.notUpgrade > 0 then
+    lines[#lines + 1] = ("%d aren't upgrades over what you wear."):format(stats.notUpgrade)
+  end
+  if stats.unpriced > 0 then
+    lines[#lines + 1] = ("%d have a material with no price yet."):format(stats.unpriced)
+  end
+  return lines
+end
+
 local function ScanStatusText(count)
   local state, overall = Scan.GetProgress()
   if state ~= Scan.IDLE then
@@ -184,9 +282,9 @@ local function ScanStatusText(count)
   end
   if VS.dealsScannedAt then
     return ("Last scan %s: %d item%s in your range"):format(UI.TimeAgo(time() - VS.dealsScannedAt), count,
-      count == 1 and "" or "s")
+      count == 1 and "" or "s") .. CraftsShort()
   end
-  return "No scan yet - it's the same scan as Vendor Deals"
+  return "No scan yet - it's the same scan as Vendor Deals" .. CraftsShort()
 end
 
 -- The tab ----------------------------------------------------------------------------------------
@@ -209,16 +307,72 @@ function UI.CreateGearTab(parent)
     GameTooltip:Show()
   end)
   scanButton:SetScript("OnLeave", GameTooltip_Hide)
+  -- Suffix filter: only the "of the ..." versions picked (gear without a suffix always shows)
+  local suffixDropdown = CreateFrame("DropdownButton", nil, panel, "WowStyle1DropdownTemplate")
+  suffixDropdown:SetWidth(160)
+  suffixDropdown:SetPoint("TOPRIGHT", -8, -4)
+  local function SuffixText()
+    local picked = Gear.SuffixFilter()
+    if not picked then
+      return "Suffix: any"
+    end
+    local names = {}
+    for name in pairs(picked) do
+      names[#names + 1] = name
+    end
+    return #names == 1 and names[1] or ("Suffix: %d picked"):format(#names)
+  end
+  suffixDropdown:SetupMenu(function(_, root)
+    root:CreateButton("Any suffix", function()
+      VS.SetSetting("gearSuffixes", nil)
+    end)
+    if #(Gear.suffixes or {}) == 0 then
+      root:CreateTitle("No \"of the ...\" gear in the list yet")
+    end
+    for _, name in ipairs(Gear.suffixes or {}) do
+      root:CreateCheckbox(name, function()
+        local picked = Gear.SuffixFilter()
+        return picked and picked[name] or false
+      end, function()
+        local picked = {}
+        for other in pairs(Gear.SuffixFilter() or {}) do
+          picked[other] = true
+        end
+        picked[name] = not picked[name] or nil
+        VS.SetSetting("gearSuffixes", next(picked) and picked or nil)
+      end)
+    end
+  end)
+  suffixDropdown:HookScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
+    GameTooltip:AddLine("Suffix")
+    GameTooltip:AddLine("Random-suffix gear gets its stats from its \"of the ...\" part: of the Eagle is"
+      .. " Stamina and Intellect, of the Bear Stamina and Strength. Pick the ones your class wants; the"
+      .. " others are hidden.", 1, 1, 1, true)
+    GameTooltip:AddLine("Gear with fixed stats (no suffix) always shows. The menu lists the suffixes on sale in"
+      .. " your level range and price.", 0.8, 0.8, 0.8, true)
+    GameTooltip:Show()
+  end)
+  suffixDropdown:HookScript("OnLeave", GameTooltip_Hide)
+  local function ShowSuffixText()
+    local text = SuffixText()
+    if suffixDropdown.OverrideText then
+      suffixDropdown:OverrideText(text)
+    elseif suffixDropdown.SetDefaultText then
+      suffixDropdown:SetDefaultText(text)
+    end
+  end
+
   local scanStatus = UI.Text(panel, "GameFontNormal")
   scanStatus:SetPoint("LEFT", scanButton, "RIGHT", 10, 0)
-  scanStatus:SetPoint("RIGHT", panel, "RIGHT", -8, 0)
+  scanStatus:SetPoint("RIGHT", suffixDropdown, "LEFT", -10, 0)
 
   -- options row: required level range, max over vendor price, only usable gear
   local levelText = UI.Text(panel, "GameFontHighlightSmall")
   levelText:SetPoint("TOPLEFT", 58, -36)
   local levelEdit = UI.ClickToEdit(panel, levelText, {
     font = "GameFontHighlightSmall", hoverFont = "GameFontNormalSmall", side = "LEFT", boxWidth = 60,
-    label = "Req. level (e.g. 20-30, auto):",
+    label = "Req. level:",
     current = function()
       local from, to = Gear.LevelRange()
       return from .. "-" .. to
@@ -256,7 +410,7 @@ function UI.CreateGearTab(parent)
   overText:SetPoint("LEFT", levelText, "RIGHT", 24, 0)
   local overEdit = UI.ClickToEdit(panel, overText, {
     font = "GameFontHighlightSmall", hoverFont = "GameFontNormalSmall", side = "LEFT", boxWidth = 90,
-    label = "Max over vendor (e.g. 1s10c, 5%):",
+    label = "Pay up to vendor price +",
     current = function()
       local flat, percent = VS.GetSetting("gearOverFlat") or 0, VS.GetSetting("gearOverPercent") or 0
       local parts = {}
@@ -285,29 +439,31 @@ function UI.CreateGearTab(parent)
       return true
     end,
     tooltip = function()
-      GameTooltip:AddLine("Max over vendor price")
-      GameTooltip:AddLine("Click to change it: how much more than a vendor pays for it you'll spend on gear to"
-        .. " wear. A fixed amount (1s10c), a percentage of the vendor price (5%), or both (whichever allows more).",
-        1, 1, 1, true)
-      GameTooltip:AddLine("0 lists only gear at or below vendor price: wearing it then costs nothing, since a"
-        .. " vendor buys it back for at least what you paid.", 0.8, 0.8, 0.8, true)
+      GameTooltip:AddLine("Pay up to")
+      GameTooltip:AddLine("The most you'll pay for a piece, compared with what a vendor gives you for it when you"
+        .. " sell it after outleveling it. The difference is what wearing it really costs you.", 1, 1, 1, true)
+      GameTooltip:AddLine("Example: at vendor price + 5%, a piece a vendor buys for 1g is listed when it costs"
+        .. " 1g 5s or less, so wearing it costs you at most 5s.", 0.8, 0.8, 0.8, true)
+      GameTooltip:AddLine("Click to change it. Type a percentage (5%), an amount (1s10c), both (50c 5%: whichever"
+        .. " allows more), or 0 for only gear at or below vendor price, which costs you nothing.", 0.6, 0.8, 1, true)
     end,
   })
 
   local usableCheck = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
   usableCheck:SetSize(24, 24)
-  usableCheck:SetPoint("LEFT", overText, "RIGHT", 20, 0)
+  -- placed from the right edge (below), so the edit boxes on the left never run into them
   local usableLabel = UI.Text(panel, "GameFontHighlightSmall")
-  usableLabel:SetPoint("LEFT", usableCheck, "RIGHT", 2, 0)
-  usableLabel:SetText("Only gear I can use")
+  usableCheck:SetPoint("RIGHT", usableLabel, "LEFT", -2, 0)
+  usableLabel:SetText("Usable only")
   usableCheck:SetScript("OnClick", function(self)
     VS.SetSetting("gearUsableOnly", self:GetChecked() and true or false)
   end)
   usableCheck:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
-    GameTooltip:AddLine("Only gear I can use")
-    GameTooltip:AddLine("Leaves out armor types and weapons this character can't use (yet): plate before you"
-      .. " learn it, weapon skills you don't have, off-hand weapons without Dual Wield.", 1, 1, 1, true)
+    GameTooltip:AddLine("Usable only")
+    GameTooltip:AddLine("Leaves out armor types and weapons this character's class can never use. Gear you can"
+      .. " learn to use (a weapon skill, mail or plate at 40, Dual Wield) stays, marked (learn): hover it for where"
+      .. " to learn it.", 1, 1, 1, true)
     if not Gear.CanTellUsable() then
       GameTooltip:AddLine("The game doesn't say which this character can use, so nothing is left out.", 1, 0.5, 0.25,
         true)
@@ -316,6 +472,60 @@ function UI.CreateGearTab(parent)
     GameTooltip:Show()
   end)
   usableCheck:SetScript("OnLeave", GameTooltip_Hide)
+
+  local craftsCheck = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
+  craftsCheck:SetSize(24, 24)
+  local craftsLabel = UI.Text(panel, "GameFontHighlightSmall")
+  craftsLabel:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -8, -36)
+  craftsCheck:SetPoint("RIGHT", craftsLabel, "LEFT", -2, 0)
+  usableLabel:SetPoint("RIGHT", craftsCheck, "LEFT", -14, 0)
+  craftsLabel:SetText("Crafts")
+  craftsCheck:SetScript("OnClick", function(self)
+    VS.SetSetting("gearIncludeCrafts", self:GetChecked() and true or false)
+  end)
+  craftsCheck:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
+    GameTooltip:AddLine("Crafts")
+    GameTooltip:AddLine("Also lists gear one of your characters can craft, when its materials cost no more than"
+      .. " Pay up to, and less than buying one. Marked (c); hover one to see who"
+      .. " crafts it and the materials.", 1, 1, 1, true)
+    GameTooltip:AddLine("Recipes count once the profession window has been opened on that character.", 0.8, 0.8,
+      0.8, true)
+    local why = CraftsWhy()
+    if why and #why > 0 then
+      GameTooltip:AddLine(" ")
+      GameTooltip:AddLine(("In this level range: %d listed."):format(Gear.craftStats.listed), 1, 0.82, 0)
+      for _, line in ipairs(why) do
+        GameTooltip:AddLine(line, 1, 1, 1, true)
+      end
+    end
+    GameTooltip:Show()
+  end)
+  craftsCheck:SetScript("OnLeave", GameTooltip_Hide)
+
+  local upgradesCheck = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
+  upgradesCheck:SetSize(24, 24)
+  local upgradesLabel = UI.Text(panel, "GameFontHighlightSmall")
+  upgradesLabel:SetPoint("RIGHT", usableCheck, "LEFT", -14, 0)
+  upgradesCheck:SetPoint("RIGHT", upgradesLabel, "LEFT", -2, 0)
+  upgradesLabel:SetText("Upgrades only")
+  upgradesCheck:SetScript("OnClick", function(self)
+    VS.SetSetting("gearUpgradesOnly", self:GetChecked() and true or false)
+  end)
+  upgradesCheck:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
+    GameTooltip:AddLine("Upgrades only")
+    if Gear.HasFLB() then
+      GameTooltip:AddLine("Only gear Forever Leveling BiS rates better than what you wear, for the spec picked in"
+        .. " it (/bis). Hover a row for the gain.", 1, 1, 1, true)
+    else
+      GameTooltip:AddLine("Only gear with a higher item level than what you wear in that slot. Item level is a"
+        .. " rough guide: install Forever Leveling BiS for real upgrades for your spec.", 1, 1, 1, true)
+    end
+    GameTooltip:AddLine("Turn it off when shopping for an alt.", 0.6, 0.8, 1, true)
+    GameTooltip:Show()
+  end)
+  upgradesCheck:SetScript("OnLeave", GameTooltip_Hide)
 
   -- column headers; the sortable ones are buttons
   local headerName = UI.Text(panel, "GameFontNormalSmall")
@@ -356,7 +566,9 @@ function UI.CreateGearTab(parent)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:AddLine(("Click to sort by %s; again to reverse."):format(column.header:lower()))
         GameTooltip:AddLine("The Buy button buys in the list's order.", 0.6, 0.8, 1)
-        if column.sort == "over" then
+        if column.sort == "price" then
+          GameTooltip:AddLine("(c) = crafted by one of your characters: what the materials cost.", 1, 1, 1, true)
+        elseif column.sort == "over" then
           GameTooltip:AddLine("Vs vendor: green + = a vendor pays more than it costs; red - = what it costs above"
             .. " what a vendor pays back.", 1, 1, 1, true)
         end
@@ -370,7 +582,7 @@ function UI.CreateGearTab(parent)
   -- list
   local listArea = CreateFrame("Frame", nil, panel)
   listArea:SetPoint("TOPLEFT", 0, -76)
-  listArea:SetPoint("BOTTOMRIGHT", -20, 74)
+  listArea:SetPoint("BOTTOMRIGHT", -20, 88)
   UI.Background(listArea, 0, 0, 0, 0.3)
   local scrollBox = CreateFrame("Frame", nil, panel, "WowScrollBoxList")
   scrollBox:SetAllPoints(listArea)
@@ -390,6 +602,11 @@ function UI.CreateGearTab(parent)
   local targetText = UI.Text(panel, "GameFontHighlightSmall")
   targetText:SetPoint("BOTTOMLEFT", 4, 50)
   targetText:SetPoint("RIGHT", panel, "RIGHT", -8, 0)
+  local flbNotice = UI.Text(panel, "GameFontNormalSmall")
+  flbNotice:SetPoint("BOTTOMLEFT", 4, 70)
+  flbNotice:SetPoint("RIGHT", panel, "RIGHT", -8, 0)
+  flbNotice:SetText("|cffff9933Upgrades are judged by item level only. For real upgrades for your spec, install"
+    .. " Forever Leveling BiS (CurseForge) and pick your spec with /bis.|r")
   local buyButton = UI.Button(panel, "", 400, 32)
   buyButton:SetPoint("BOTTOMLEFT", 4, 10)
   buyButton:SetScript("OnClick", function()
@@ -437,19 +654,26 @@ function UI.CreateGearTab(parent)
     local from, to, auto = Gear.LevelRange()
     levelText:SetText(("Req. level: %d-%d%s"):format(from, to, auto and (GREY .. " (auto)|r") or ""))
     levelText:SetShown(not levelEdit.editing)
-    overText:SetText("Max over vendor: " .. OverText())
+    overText:SetText("Pay up to: " .. PayUpToText())
     overText:SetShown(not overEdit.editing)
     usableCheck:SetChecked(VS.GetSetting("gearUsableOnly") and true or false)
+    flbNotice:SetShown(not Gear.HasFLB())
+    craftsCheck:SetChecked(VS.GetSetting("gearIncludeCrafts") and true or false)
+    upgradesCheck:SetChecked(VS.GetSetting("gearUpgradesOnly") and true or false)
+    ShowSuffixText()
     if #VS.gear > 0 then
       emptyText:Hide()
     else
       if Scan.IsBusy() then
         emptyText:SetText("Scanning - gear shows up here as it's found.")
       elseif Scan.Current() then
+        local why = CraftsWhy()
         emptyText:SetText("No gear for that level range at or near vendor price right now. Widen the level range,"
-          .. " or raise Max over vendor.")
+          .. " raise Pay up to, or loosen the filters (Upgrades only, Usable only, Suffix)."
+          .. (why and #why > 0 and ("\n\nCrafts: " .. table.concat(why, " ")) or ""))
       else
-        emptyText:SetText("Click Scan to find leveling gear selling for about what a vendor pays for it.")
+        emptyText:SetText("Click Scan to find leveling gear selling for about what a vendor pays for it (or that"
+          .. " you can craft for about that).")
       end
       emptyText:Show()
     end
@@ -462,8 +686,9 @@ function UI.CreateGearTab(parent)
     local state, target = Buy.GetState()
     skipButton:SetEnabled(target ~= nil and state ~= Buy.PURCHASING)
     if target then
-      targetText:SetText(("Now: %s - level %d, cheapest %s, vendor price %s (%s)"):format(target.link or target.name,
-        target.reqLevel or 0, Money(target.price), Money(target.sellPrice), VsVendor(target)))
+      local name = target.keyName or target.link or target.name or ("item " .. tostring(target.itemID))
+      targetText:SetText(("Now: %s - level %d, cheapest %s, vendor price %s (%s)"):format(name,
+        target.reqLevel or 0, Money(target.price or 0), Money(target.sellPrice or 0), VsVendor(target)))
     else
       targetText:SetText("")
     end

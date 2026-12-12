@@ -324,12 +324,28 @@ local function AddResult(scan, result)
   end
   local item = scan.items[itemID]
   if not item then
-    scan.items[itemID] = { itemKey = key, price = result.minPrice, onSale = result.totalQuantity }
+    item = { itemKey = key, price = result.minPrice, onSale = result.totalQuantity }
+    scan.items[itemID] = item
     scan.order[#scan.order + 1] = itemID
   else
     item.onSale = item.onSale + result.totalQuantity
     if result.minPrice < item.price then
       item.price, item.itemKey = result.minPrice, key
+    end
+  end
+  -- random-suffix gear ("of the Eagle"): each version separately too, for the Gear tab (Vendor Deals only
+  -- needs the cheapest). versions = suffix -> { itemKey, price, onSale }
+  local suffix = key.itemSuffix or 0
+  if suffix ~= 0 then
+    item.versions = item.versions or {}
+    local version = item.versions[suffix]
+    if not version then
+      item.versions[suffix] = { itemKey = key, price = result.minPrice, onSale = result.totalQuantity }
+    else
+      version.onSale = version.onSale + result.totalQuantity
+      if result.minPrice < version.price then
+        version.price, version.itemKey = result.minPrice, key
+      end
     end
   end
   return itemID
