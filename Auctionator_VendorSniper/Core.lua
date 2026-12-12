@@ -245,6 +245,8 @@ SlashCmdList.VENDORSNIPER = function(input)
     VS.Darkmoon.SelfTest() -- the planner's test cases (hidden: for checking the add-on)
   elseif command == "probe" then
     VS.Shop.SetProbe(rest:lower())
+  elseif command == "gear" then
+    VS.Gear.Report() -- why random-suffix gear is or isn't in the Gear tab (hidden: for checking the add-on)
   elseif command == "session" then
     local s = VS.session
     VS.Print("%d purchases, spent %s, worth %s, profit %s", s.purchases, VS.FormatMoney(s.spent),

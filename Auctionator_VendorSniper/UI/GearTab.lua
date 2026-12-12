@@ -515,9 +515,13 @@ function UI.CreateGearTab(parent)
   upgradesCheck:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
     GameTooltip:AddLine("Upgrades only")
-    if Gear.HasFLB() then
+    local source = Gear.UpgradeSource()
+    if source == "Forever Leveling BiS" then
       GameTooltip:AddLine("Only gear Forever Leveling BiS rates better than what you wear, for the spec picked in"
         .. " it (/bis). Hover a row for the gain.", 1, 1, 1, true)
+    elseif source == "Polestar" then
+      GameTooltip:AddLine("Only gear Polestar rates better than what you wear. Hover a row for the gain. For"
+        .. " upgrades scored for your spec, install Forever Leveling BiS.", 1, 1, 1, true)
     else
       GameTooltip:AddLine("Only gear with a higher item level than what you wear in that slot. Item level is a"
         .. " rough guide: install Forever Leveling BiS for real upgrades for your spec.", 1, 1, 1, true)
@@ -605,8 +609,11 @@ function UI.CreateGearTab(parent)
   local flbNotice = UI.Text(panel, "GameFontNormalSmall")
   flbNotice:SetPoint("BOTTOMLEFT", 4, 70)
   flbNotice:SetPoint("RIGHT", panel, "RIGHT", -8, 0)
-  flbNotice:SetText("|cffff9933Upgrades are judged by item level only. For real upgrades for your spec, install"
-    .. " Forever Leveling BiS (CurseForge) and pick your spec with /bis.|r")
+  local function NoticeText()
+    local by = Gear.UpgradeSource() == "Polestar" and "Polestar" or "item level only"
+    return ("|cffff9933Upgrades are judged by %s. For real upgrades for your spec, install Forever Leveling BiS"
+      .. " (CurseForge) and pick your spec with /bis.|r"):format(by)
+  end
   local buyButton = UI.Button(panel, "", 400, 32)
   buyButton:SetPoint("BOTTOMLEFT", 4, 10)
   buyButton:SetScript("OnClick", function()
@@ -630,12 +637,58 @@ function UI.CreateGearTab(parent)
   sessionText:SetWordWrap(true)
 
   -- updates
+  -- The list is updated in place, not replaced: rows that left are removed, new ones inserted where the sort
+  -- puts them, and the rest stay (with fresh texts), so it doesn't jump while a scan adds gear.
+  local provider = CreateDataProvider()
+  local shown = {} -- deal -> true while it's in the provider
+  local rank = {}  -- deal -> its place in VS.gear
+  provider:SetSortComparator(function(a, b)
+    return (rank[a] or math.huge) < (rank[b] or math.huge)
+  end, true)
+  scrollBox:SetDataProvider(provider)
+
   local function RefreshList()
-    local copy = {}
+    wipe(rank)
     for i, deal in ipairs(VS.gear) do
-      copy[i] = deal
+      rank[deal] = i
     end
-    scrollBox:SetDataProvider(CreateDataProvider(copy), ScrollBoxConstants.RetainScrollPosition)
+    local gone = {}
+    for deal in pairs(shown) do
+      if not rank[deal] then
+        gone[#gone + 1] = deal
+      end
+    end
+    for _, deal in ipairs(gone) do
+      shown[deal] = nil
+      provider:Remove(deal)
+    end
+    local added = {}
+    for _, deal in ipairs(VS.gear) do
+      if not shown[deal] then
+        shown[deal] = true
+        added[#added + 1] = deal
+      end
+    end
+    if #added > 0 then
+      provider:InsertTable(added)
+    end
+    -- sorted again only when the order changed
+    local inOrder, place = true, 0
+    for _, deal in provider:EnumerateEntireRange() do
+      place = place + 1
+      if rank[deal] ~= place then
+        inOrder = false
+        break
+      end
+    end
+    if not inOrder then
+      provider:Sort()
+    end
+    scrollBox:ForEachFrame(function(row)
+      if row.deal then
+        InitRow(row, row.deal)
+      end
+    end)
   end
 
   local function RefreshStatus()
@@ -658,6 +711,9 @@ function UI.CreateGearTab(parent)
     overText:SetShown(not overEdit.editing)
     usableCheck:SetChecked(VS.GetSetting("gearUsableOnly") and true or false)
     flbNotice:SetShown(not Gear.HasFLB())
+    if not Gear.HasFLB() then
+      flbNotice:SetText(NoticeText())
+    end
     craftsCheck:SetChecked(VS.GetSetting("gearIncludeCrafts") and true or false)
     upgradesCheck:SetChecked(VS.GetSetting("gearUpgradesOnly") and true or false)
     ShowSuffixText()

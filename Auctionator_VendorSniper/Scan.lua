@@ -47,6 +47,7 @@ local loadBatch -- the vendor prices being loaded (ItemData batch)
 local removedAt = {} -- itemID -> GetTime() the buy flow found nothing left to buy
 local live    -- the scan whose pages are arriving (see NewScan)
 local lastScan -- the last complete scan, rechecked when a setting changes what counts as a deal
+local finishing -- the scan being finished: every page is in, its vendor prices load and its deals are found
 local NewScan -- defined below
 
 VS.deals = {}
@@ -151,7 +152,7 @@ local function BeginScanning(by, newDriver, awaiting)
   startedAt, lastPageAt, lastNudgeAt = GetTime(), GetTime(), 0
   ListenWhileScanning(true)
   live = NewScan()
-  VS.deals, VS.dealsByItem, lastScan = {}, nil, nil
+  VS.deals, VS.dealsByItem, lastScan, finishing = {}, nil, nil, nil
   VS.dealsStoppedAt = nil
   VS.Fire("DEALS_CHANGED", true)
   SetState(Scan.SCANNING, 0, VendorSniperDB.lastScanResults or DEFAULT_EXPECTED)
@@ -477,7 +478,7 @@ local function Evaluate(id, scan, missing)
       return
     end
     Publish(scan)
-    lastScan = scan
+    lastScan, finishing = scan, nil
     VS.dealsScannedAt = time()
     VS.dealsStoppedAt = nil
     local seconds = GetTime() - startedAt
@@ -498,6 +499,7 @@ local function ReadResults()
   local scan = NewScan()
   scan.deals = live and live.deals or {} -- keeps the deals shown so far, and their objects
   live = nil
+  finishing = scan
   local results = C_AuctionHouse.GetBrowseResults()
   for _, result in ipairs(results) do
     AddResult(scan, result)
@@ -524,7 +526,7 @@ end
 -- The scan's results, for other lists built from it (the Gear tab): the last complete scan, or the one
 -- whose pages are arriving. { items = itemID -> { itemKey, price, onSale }, order, startedAt }, or nil.
 function Scan.Current()
-  return live or lastScan
+  return live or finishing or lastScan
 end
 
 -- Deal list maintenance (used by the buy flow) ---------------------------------------------------

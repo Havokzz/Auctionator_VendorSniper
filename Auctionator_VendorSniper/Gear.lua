@@ -69,7 +69,9 @@ end
 --      call (its terms; nothing of it is copied here): the item's gain over the worn gear in its score
 --      points, for the main spec picked in it (/bis). Gear wearable only at a higher level gets its "later"
 --      gain. An upgrade gains at least its UPGRADE_GAIN, as its own green bag arrow.
---   2. Without it: a higher item level than the worn piece (the weaker of two rings or trinkets, the main hand
+--   2. Polestar: its own verdict (Polestar.Gear.CompareToEquipped, which its header documents: the item's
+--      stats under its weights for your class and spec, against the worn piece), and its gain.
+--   3. Neither: a higher item level than the worn piece (the weaker of two rings or trinkets, the main hand
 --      for a two-hander), or an empty slot.
 -- Random-suffix gear is asked about with its version's link, so its "of the Eagle" stats count.
 
@@ -99,8 +101,21 @@ local function FLB()
 end
 Gear.HasFLB = function() return FLB() ~= nil end
 
+local function Polestar()
+  local gear = type(_G.Polestar) == "table" and _G.Polestar.Gear
+  if type(gear) == "table" and type(gear.CompareToEquipped) == "function"
+    and (type(gear.IsEnabled) ~= "function" or gear.IsEnabled()) then
+    return gear
+  end
+end
+
 function Gear.UpgradeSource()
-  return FLB() and "Forever Leveling BiS" or "item level"
+  if FLB() then
+    return "Forever Leveling BiS"
+  elseif Polestar() then
+    return "Polestar"
+  end
+  return "item level"
 end
 
 -- Its answers change with gear, level, spec and weights: the list is checked again then.
@@ -155,6 +170,25 @@ local function ByFLB(api, link, usableNow)
   return gain > 0 and gain >= least, ("%+.1f points%s"):format(gain, later and ", once you can wear it" or "")
 end
 
+local function ByPolestar(polestar, link)
+  local ok, result = pcall(polestar.CompareToEquipped, link)
+  if not ok or type(result) ~= "table" then
+    return "skip"
+  end
+  if result.pending then
+    return "pending"
+  end
+  if result.empty then
+    return true, "empty slot"
+  end
+  local text
+  if result.delta and type(polestar.PointsText) == "function" then
+    local shown, points = pcall(polestar.PointsText, result.delta, result.pct)
+    text = shown and points or nil
+  end
+  return (result.delta or 0) > 0, text
+end
+
 local function ByItemLevel(info)
   local slots = SLOTS[info.equipLoc]
   if not slots then
@@ -177,7 +211,7 @@ end
 -- moment), or nil when there's no verdict (gear with a skill to learn first); and the gain as text.
 -- usableNow: this character can wear it once it reaches its level (no skill
 -- to learn first).
-function Gear.Upgrade(itemID, suffix, info, usableNow)
+local function UpgradeNow(itemID, suffix, info, usableNow)
   local link = VersionLink(itemID, suffix)
   local api = FLB()
   if api then
@@ -189,7 +223,40 @@ function Gear.Upgrade(itemID, suffix, info, usableNow)
       return verdict, text
     end
   end
+  local polestar = Polestar()
+  if polestar then
+    if not link then
+      return "pending"
+    end
+    local verdict, text = ByPolestar(polestar, link)
+    if verdict ~= "skip" then
+      return verdict, text
+    end
+  end
   return ByItemLevel(info)
+end
+
+-- The last real answer per item (or version). Loading thousands of items at the end of a scan pushes gear out
+-- of the client's item cache, so a fresh answer is "pending" again for a moment: the last one stands in until
+-- it comes, rather than every row vanishing at once. Forgotten when the worn gear changes.
+local verdicts = {} -- key -> { upgrade, text }
+
+function Gear.Upgrade(itemID, suffix, info, usableNow)
+  local key = suffix and (itemID .. ":" .. suffix) or itemID
+  local upgrade, text = UpgradeNow(itemID, suffix, info, usableNow)
+  if upgrade == "pending" then
+    local last = verdicts[key]
+    if last then
+      return last[1], last[2]
+    end
+    return "pending"
+  end
+  verdicts[key] = { upgrade, text }
+  return upgrade, text
+end
+
+function Gear.ForgetVerdicts()
+  wipe(verdicts)
 end
 
 -- The suffixes picked in the tab's Suffix filter (VendorSniperDB.gearSuffixes: name -> true), or nil = all.
@@ -373,7 +440,15 @@ local function SortGear(list)
     if a.itemLevel ~= b.itemLevel then
       return a.itemLevel > b.itemLevel
     end
-    return a.itemID < b.itemID
+    if a.itemID ~= b.itemID then
+      return a.itemID < b.itemID
+    end
+    -- the versions of one item ("of the Eagle", "of the Owl") tie on everything above: always the same order,
+    -- so rows don't swap places between refreshes
+    if (a.suffix or 0) ~= (b.suffix or 0) then
+      return (a.suffix or 0) < (b.suffix or 0)
+    end
+    return (a.via == "craft" and 1 or 0) < (b.via == "craft" and 1 or 0)
   end)
 end
 
@@ -639,6 +714,68 @@ function Gear.Rebuild(replaced)
   VS.Fire("GEAR_CHANGED", replaced)
 end
 
+-- /vsnipe gear: every random-suffix version in the level range, counted by what keeps it out of the Gear tab
+-- (the filters in the order the tab applies them), and the first few of the suffixes picked in the Suffix
+-- filter with their details, printed to chat (for checking the add-on).
+function Gear.Report()
+  local scan = VS.Scan.Current()
+  if not scan then
+    VS.Print("gear: no scan yet.")
+    return
+  end
+  local from, to = Gear.LevelRange()
+  local picked = Gear.SuffixFilter()
+  local upgradesOnly, usableOnly = VS.GetSetting("gearUpgradesOnly"), VS.GetSetting("gearUsableOnly")
+  local counts = { inRange = 0, price = 0, usable = 0, noName = 0, suffix = 0, pending = 0, upgrade = 0, shown = 0 }
+  local examples = 0
+  for _, itemID in ipairs(scan.order) do
+    local item = scan.items[itemID]
+    local info = item and item.versions and Static(itemID)
+    if info and info.reqLevel >= from and info.reqLevel <= to then
+      local name = GetItemInfo(itemID)
+      for suffix, version in pairs(item.versions) do
+        counts.inRange = counts.inRange + 1
+        local key = itemID .. ":" .. suffix
+        local suffixName, fullName = SuffixName(key, version.itemKey, name)
+        local usable, learn = Usable(info.classID, info.subclassID, info.equipLoc)
+        local maxPay = Gear.MaxPay(info.sellPrice)
+        local reason
+        if version.price > maxPay then
+          reason = "price"
+        elseif usableOnly and not (usable or learn) then
+          reason = "usable"
+        elseif picked and not suffixName then
+          reason = "noName"
+        elseif picked and not picked[suffixName] then
+          reason = "suffix"
+        end
+        local upgrade, text
+        if not reason then
+          upgrade, text = Gear.Upgrade(itemID, suffix, info, usable)
+          if upgradesOnly and upgrade == "pending" then
+            reason = "pending"
+          elseif upgradesOnly and upgrade == false then
+            reason = "upgrade"
+          else
+            reason = "shown"
+          end
+        end
+        counts[reason] = counts[reason] + 1
+        -- the picked suffixes (all of them without a filter): what became of the first few
+        if (not picked or (suffixName and picked[suffixName])) and examples < 6 then
+          examples = examples + 1
+          VS.Print("gear: %s - %s, price %s / max %s, upgrade %s (%s)", tostring(fullName or name), reason,
+            VS.FormatMoney(version.price), VS.FormatMoney(maxPay), tostring(upgrade), tostring(text))
+        end
+      end
+    end
+  end
+  VS.Print("gear: levels %d-%d, %d suffixed versions: %d over Pay up to, %d unusable, %d name not loaded, %d other"
+    .. " suffixes, %d upgrade pending, %d not upgrades, %d shown. Upgrades by %s.", from, to, counts.inRange,
+    counts.price, counts.usable, counts.noName, counts.suffix, counts.pending, counts.upgrade, counts.shown,
+    Gear.UpgradeSource())
+end
+
 -- Rebuilt at most twice a second while scan pages arrive, and only while someone looks at it.
 local pending = false
 local watching = false
@@ -727,6 +864,9 @@ events:RegisterEvent("GET_ITEM_INFO_RECEIVED") -- a crafted item's data arrived
 VS.SafeRegister(events, "ITEM_KEY_ITEM_INFO_RECEIVED") -- a suffixed listing's name arrived
 events:RegisterEvent("PLAYER_EQUIPMENT_CHANGED") -- what's an upgrade changed
 events:SetScript("OnEvent", function(_, event)
+  if event == "PLAYER_EQUIPMENT_CHANGED" then
+    Gear.ForgetVerdicts() -- what's an upgrade changed
+  end
   if event == "GET_ITEM_INFO_RECEIVED" or event == "ITEM_KEY_ITEM_INFO_RECEIVED"
     or event == "PLAYER_EQUIPMENT_CHANGED" then
     Gear.RebuildSoon()
