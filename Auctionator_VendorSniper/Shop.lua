@@ -143,18 +143,7 @@ Shop.CHECK_SECONDS = 1.2 -- about how long one item's check takes (test logs): w
 local offer           -- what's being bought: { entry, kind = "commodity", quantity, cost } or
                       -- { entry, kind = "item", auctions = {...} }
 local quote           -- the server's total for the commodity purchase being confirmed
--- A press while watching asks for the price of ONE unit of a ticked item (taking turns), alongside the
--- searching: the price of one unit is exactly the cheapest one on sale, so it either passes the item's price
--- or doesn't, with no search needed first. Cheap enough: straight to CONFIRM (the next press or release buys
--- it), saving the search a find would otherwise wait for. Not: let go, keep watching.
-local probe           -- { entry, at } while a 1-unit price ask is out
-local probeTurn = 0   -- which ticked item the next probe asks about
--- A pending probe keeps the throttle busy, so searches can't go out; with the key spammed, probes would
--- follow each other and starve the searches (other items, and the sizing after a buy). So they take turns:
--- after a probe, the next one waits until a search has gone out.
-local probeWait = false
 local throttleLogged = false
-local PROBE_TIMEOUT = 3
 local quotedAt        -- GetTime() it arrived
 local requotes = 0
 local autoQuoting = false -- the current quote was asked for without a press
@@ -412,12 +401,12 @@ function SearchNext()
   if not C_AuctionHouse.IsThrottledMessageSystemReady() then
     if not throttleLogged then
       throttleLogged = true
-      Log("search waits: throttled%s", probe and " (probe out)" or "")
+      Log("search waits: throttled")
     end
     After(THROTTLE_RETRY, SearchNext)
     return
   end
-  throttleLogged, probeWait = false, false
+  throttleLogged = false
   local entry = table.remove(queue, 1)
   checking = entry
   searchID = searchID + 1
@@ -458,6 +447,20 @@ end
 -- would have passed the quote half as often again (32% of batches against 21%) for the same units, and a
 -- smaller purchase is likelier to go through too. Whatever's left is bought after it (Bought searches again).
 local FIRST_ASK, FIRST_ASK_FROM = 0.4, 4
+
+-- Min units (the shopMinUnits setting): a buy is only offered once at least this many units are under the
+-- price, all listings together, so a lone cheap unit (often a lure, posted again and again) doesn't trigger it.
+-- The server always sells the cheapest units first, so a buy can't skip a small listing; this only decides
+-- when to buy. An item with fewer than that left to buy (To buy) waits for what it still needs. (It replaced
+-- "Grab single units", which asked for single units between searches and bought less overall.)
+local function MinUnits(entry)
+  local least = math.max(1, math.floor(tonumber(VS.GetSetting("shopMinUnits")) or 1))
+  if entry.toBuy and entry.toBuy > 0 then
+    least = math.min(least, entry.toBuy)
+  end
+  return least
+end
+Shop.MinUnits = MinUnits
 
 -- Units of a commodity under the entry's price, cheapest first, within To buy and the budget.
 local function ReadCommodity(entry)
@@ -508,7 +511,10 @@ local function ReadCommodity(entry)
     RecordUsual(itemID, cheapest)
   end
   results[itemID] = { units = quantity, cost = cost, cheapest = cheapest, at = time() }
-  entry.commodity = true -- probes only ask about commodities (session only: not saved)
+  if quantity > 0 and quantity < MinUnits(entry) then
+    Log("results item %d: %d under the price, fewer than Min units (%d): waiting", itemID, quantity, MinUnits(entry))
+    return nil
+  end
   if quantity > 0 then
     local found = { entry = entry, kind = "commodity", quantity = quantity, cost = cost, listings = listings,
       rows = rows, tiers = tiers, nextPrice = nextPrice }
@@ -618,6 +624,11 @@ local function ReadItems(entry, itemKey)
     RecordUsual(entry.itemID, math.floor(cheapest))
   end
   results[entry.itemID] = { units = quantity, cost = cost, cheapest = cheapest and math.floor(cheapest), at = time() }
+  if #kept > 0 and quantity < MinUnits(entry) then
+    Log("results item %d: %d under the price, fewer than Min units (%d): waiting", entry.itemID, quantity,
+      MinUnits(entry))
+    return nil
+  end
   if #kept > 0 then
     return { entry = entry, kind = "item", auctions = kept }
   end
@@ -645,7 +656,7 @@ end
 -- Something at or below its price was found: buy it (the next press), checking the rest of the list later.
 function Offer(found)
   offer, quote = found, nil
-  if found.kind == "commodity" and not VendorSniperDB.shopStartNeedsPress and not probe then
+  if found.kind == "commodity" and not VendorSniperDB.shopStartNeedsPress then
     AutoQuote()
   else
     SetState(Shop.READY)
@@ -773,11 +784,6 @@ end
 
 function Shop.Stop()
   CancelQuote()
-  if probe then
-    probe = nil
-    C_AuctionHouse.CancelCommoditiesPurchase()
-  end
-  probeWait = false
   wipe(queue)
   checking, offer = nil, nil
   SetState(Shop.IDLE)
@@ -819,13 +825,6 @@ end
 -- the session's max spend, whatever the pressing.
 local function PressStep()
   if state == Shop.READY and offer and offer.kind == "commodity" then
-    if probe and offer.quantity <= 1 then
-      return -- a probe's answer is still out: it would be taken for this 1-unit quote (answers carry no item)
-    end
-    if probe then
-      -- a batch goes straight ahead: a 1-unit answer (total = unit price) is told apart from its quote
-      Log("batch of %d goes ahead of the probe for item %d", offer.quantity, probe.entry.itemID)
-    end
     if offer.cost > Budget() then
       Gone("not enough money left (or the session's max spend is reached).")
       return
@@ -848,32 +847,6 @@ local function PressStep()
     end)
   elseif state == Shop.CONFIRM and offer and quote and QuoteSettled() then
     Confirm()
-  elseif state == Shop.WATCHING and not probe and not probeWait and Shop.ProbeOn() then
-    -- ask for one unit of the next ticked commodity in turn (the call first: it needs this press)
-    local candidates = {}
-    for _, entry in ipairs(Shop.GetList()) do
-      if Wanted(entry) and entry.commodity and entry.maxPrice <= Budget() then
-        candidates[#candidates + 1] = entry
-      end
-    end
-    if #candidates == 0 then
-      return
-    end
-    probeTurn = probeTurn % #candidates + 1
-    local entry = candidates[probeTurn]
-    C_AuctionHouse.StartCommoditiesPurchase(entry.itemID, 1)
-    local mine = { entry = entry, at = GetTime() }
-    probe, probeWait = mine, true
-    Log("probe: 1 of item %d (max %d)", entry.itemID, entry.maxPrice)
-    C_Timer.After(PROBE_TIMEOUT, function()
-      if probe == mine then
-        probe = nil
-        if state == Shop.WATCHING or state == Shop.READY then
-          C_AuctionHouse.CancelCommoditiesPurchase()
-        end
-        Log("probe: no price for item %d in %ds", entry.itemID, PROBE_TIMEOUT)
-      end
-    end)
   elseif state == Shop.IDLE then
     if not (AuctionHouseFrame and AuctionHouseFrame:IsShown()) then
       VS.Print("open the auction house first.")
@@ -894,33 +867,10 @@ local function PressStep()
     -- take a while (testers weren't sure it was doing anything)
     VS.Print("sniping %d item%s: each is checked about every %.1fs. When one is at or below your price, the"
       .. " button turns into Buy.", wanted, wanted == 1 and "" or "s", wanted * Shop.CHECK_SECONDS)
-    Log("start: 1-unit asks %s", Shop.ProbeOn() and "ON" or "OFF")
+    Log("start: min units %d", math.max(1, tonumber(VS.GetSetting("shopMinUnits")) or 1))
     SetState(Shop.WATCHING)
     SearchNext()
   end
-end
-
--- "Grab single units" (experimental, off by default): the 1-unit price asks on presses while watching.
--- The Mat Sniper tab's box or /vsnipe probe on|off.
-function Shop.ProbeOn()
-  return VendorSniperDB.shopProbeOn == true
-end
-
-function Shop.SetProbe(command, quiet)
-  if command == "on" then
-    VendorSniperDB.shopProbeOn = true
-  elseif command == "off" then
-    VendorSniperDB.shopProbeOn = nil
-  end
-  local on = Shop.ProbeOn()
-  if command == "on" or command == "off" then
-    Log("switch: 1-unit asks %s", on and "ON" or "OFF")
-  end
-  if not quiet then
-    VS.Print("Mat Sniper: Grab single units (experimental) is %s. Use /vsnipe probe on or off, or the box on"
-      .. " the tab.", on and "on" or "off")
-  end
-  Changed() -- the tab's box follows
 end
 
 function Shop.Press()
@@ -1087,47 +1037,7 @@ local function OnEvent(_, event, ...)
     Searched(ReadItems(checking, itemKey))
 
   elseif event == "COMMODITY_PRICE_UPDATED" then
-    local unitPrice, total = ...
-    -- A batch quoting while a probe was out: only a 1-unit answer has a total equal to its unit price.
-    local batch = state == Shop.QUOTING and offer and offer.quantity > 1
-    if batch and total and total == unitPrice then
-      if probe then
-        probe = nil
-      end
-      Log("1-unit answer (%s) ignored while quoting %d", tostring(total), offer.quantity)
-      return
-    end
-    if probe and batch then
-      probe = nil -- the batch's purchase replaced the probe's: this is the batch's quote
-    end
-    if probe then
-      local found = probe
-      probe = nil
-      local entry = found.entry
-      if state ~= Shop.WATCHING then
-        -- a search found something first: its offer goes ahead, the probe is let go
-        if state == Shop.READY then
-          C_AuctionHouse.CancelCommoditiesPurchase()
-        end
-        Log("probe: answer for item %d dropped (%s)", entry.itemID, state)
-      elseif total and total <= entry.maxPrice and total <= Budget() and entry.toBuy ~= 0 then
-        -- the cheapest unit is under the price: buy it on the next press, and drop the search under way
-        Log("probe HIT: 1 of item %d at %d (%.2fs)", entry.itemID, total, GetTime() - found.at)
-        searchID, checking = searchID + 1, nil
-        offer = { entry = entry, kind = "commodity", quantity = 1, cost = total, listings = 1,
-          rows = { total .. ":1" }, tiers = { { price = total, units = 1 } } }
-        quote, quotedAt = total, GetTime()
-        SetState(Shop.CONFIRM)
-        After(QUOTE_HOLD, function()
-          CancelQuote()
-          Recheck(offer.entry)
-        end)
-      else
-        C_AuctionHouse.CancelCommoditiesPurchase()
-        Log("probe: item %d cheapest unit %s, over the price", entry.itemID, tostring(total))
-      end
-      return
-    end
+    local _, total = ...
     if state ~= Shop.QUOTING or not offer then
       return
     end
@@ -1169,13 +1079,6 @@ local function OnEvent(_, event, ...)
     end
 
   elseif event == "COMMODITY_PRICE_UNAVAILABLE" then
-    if probe then
-      Log("probe: item %d none on sale (or the quote's)", probe.entry.itemID)
-      probe = nil
-      if state ~= Shop.QUOTING then
-        return
-      end
-    end
     if state == Shop.QUOTING and offer then
       -- fewer units on sale than asked for: search again and take what's left
       CancelQuote()

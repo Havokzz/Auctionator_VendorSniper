@@ -501,36 +501,55 @@ function UI.CreateMaterialsTab(parent)
   stop:SetScript("OnClick", function()
     Shop.Stop()
   end)
-  -- 1-unit price asks on presses while sniping (Shop.lua): a switch, to compare runs with and without them
-  local singles = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
-  singles:SetSize(24, 24)
-  local singlesLabel = UI.Text(panel, "GameFontHighlightSmall")
-  singlesLabel:SetText("Grab single units\n(experimental)") -- two lines: more room for the status text
-  singlesLabel:SetJustifyH("LEFT")
-  singlesLabel:SetWordWrap(true) -- UI.Text turns it off, which cuts the second line to "..."
-  singlesLabel:SetPoint("RIGHT", panel, "BOTTOMRIGHT", -12, 26) -- level with the button's middle
-  singles:SetPoint("RIGHT", singlesLabel, "LEFT", -2, 0)
-  singles:SetScript("OnShow", function(self)
-    self:SetChecked(Shop.ProbeOn())
+  -- Min units: a buy waits until at least this many units are under the price (Shop.MinUnits). A label with a
+  -- box under it, beside the buttons; an empty box means no minimum.
+  local minUnitsBox = CreateFrame("EditBox", nil, panel, "InputBoxTemplate")
+  minUnitsBox:SetSize(46, 18)
+  minUnitsBox:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -14, 11)
+  minUnitsBox:SetAutoFocus(false)
+  minUnitsBox:SetNumeric(true)
+  minUnitsBox:SetMaxLetters(4)
+  minUnitsBox:SetJustifyH("CENTER")
+  local minUnitsLabel = UI.Text(panel, "GameFontNormalSmall", "CENTER")
+  minUnitsLabel:SetPoint("BOTTOM", minUnitsBox, "TOP", 0, 3)
+  minUnitsLabel:SetText("Min units")
+  local function ShowMinUnits()
+    local least = VS.GetSetting("shopMinUnits") or 1
+    minUnitsBox:SetText(least > 1 and tostring(least) or "")
+  end
+  ShowMinUnits()
+  local function SaveMinUnits(self)
+    local least = math.max(1, math.floor(tonumber(self:GetText()) or 1))
+    if least ~= (VS.GetSetting("shopMinUnits") or 1) then
+      VS.SetSetting("shopMinUnits", least)
+    end
+    ShowMinUnits()
+  end
+  minUnitsBox:SetScript("OnEnterPressed", function(self)
+    SaveMinUnits(self)
+    self:ClearFocus()
   end)
-  singles:SetScript("OnClick", function(self)
-    Shop.SetProbe(self:GetChecked() and "on" or "off", true)
+  minUnitsBox:SetScript("OnEditFocusLost", SaveMinUnits)
+  minUnitsBox:SetScript("OnEscapePressed", function(self)
+    ShowMinUnits() -- back to what it was
+    self:ClearFocus()
   end)
-  singles:SetScript("OnEnter", function(self)
+  minUnitsBox:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
-    GameTooltip:SetText("Grab single units (experimental)")
-    GameTooltip:AddLine("While sniping, each press also asks the price of the cheapest single unit of a ticked"
-      .. " item. When it's at or below your price, the button turns into Buy for that one unit.", 1, 1, 1, true)
-    GameTooltip:AddLine("Try it if you keep missing deals: it can catch a cheap single listing between checks.",
-      1, 1, 1, true)
-    GameTooltip:AddLine("Usually buys less overall: checks run about half as often while it's on, and big"
-      .. " batches are found later.", 1, 0.82, 0, true)
+    GameTooltip:AddLine("Min units")
+    GameTooltip:AddLine("Only buy once at least this many units are under your price (all listings together)."
+      .. " A lone cheap unit, often a lure listed over and over, then doesn't trigger a buy.", 1, 1, 1, true)
+    GameTooltip:AddLine("When it buys, it still buys the cheapest units first, the game can't skip a listing,"
+      .. " so cheap singles below a stack come along at their lower price.", 0.8, 0.8, 0.8, true)
+    GameTooltip:AddLine("An item with fewer left to buy (To buy) waits for what it still needs.", 0.8, 0.8, 0.8,
+      true)
+    GameTooltip:AddLine("Leave it empty for no minimum.", 0.6, 0.8, 1, true)
     GameTooltip:Show()
   end)
-  singles:SetScript("OnLeave", GameTooltip_Hide)
+  minUnitsBox:SetScript("OnLeave", GameTooltip_Hide)
   local status = UI.Text(panel, "GameFontHighlightSmall")
   status:SetPoint("LEFT", stop, "RIGHT", 12, 0)
-  status:SetPoint("RIGHT", singles, "LEFT", -12, 0)
+  status:SetPoint("RIGHT", panel, "BOTTOMRIGHT", -80, 26) -- clear of Min units, level with the buttons
   status:SetWordWrap(true)
 
   -- totals: this session and all time, with what the snipes saved against the going rate
@@ -585,7 +604,6 @@ function UI.CreateMaterialsTab(parent)
 
   local function UpdateButton()
     UpdateTotals()
-    singles:SetChecked(Shop.ProbeOn())
     local state, itemID, units, price = Shop.GetStep()
     local wanted, rounds, bought = Shop.GetStats()
     local text, enabled = "", false

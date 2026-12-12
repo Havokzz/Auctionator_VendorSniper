@@ -77,7 +77,7 @@ A shopping list for crafting materials that get listed far below their usual pri
 - The price is checked again before every purchase, so it never pays more than your limit. If some of the cheap ones sell first (12 seen, 10 left), it buys the 10 that are left. Purchases count towards the max spend per session.
 - A line under the list shows how much you've sniped this session and all time, with a rough profit and ROI: what the mats would sell for at the going rate, after the auction house's 5%, against what you paid. Item tooltips show how many of that item you've sniped and the average price.
 - The **Keybinds** button takes you to the key bindings, to put Buy on a key you can press quickly.
-- **Grab single units (experimental)**: also catches cheap single listings between checks. Off by default; try it if you keep missing deals.
+- **Min units**: only buy once at least this many units are under your price, so a lone cheap unit (often a lure listed over and over) doesn't trigger a buy. Off by default.
 
 ## Merchant's Favor
 

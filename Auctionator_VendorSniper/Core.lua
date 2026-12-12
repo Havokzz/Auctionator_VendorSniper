@@ -24,6 +24,7 @@ local DEFAULTS = {
   recipeTooltips = true,     -- trainer and recipe item tooltips show a recipe's profit before it's learned
   sellRateTooltip = true,    -- item tooltips show how much of what you put up for auction sold
   profitsDays = 30,          -- the days the Profits window shows, picked on the window
+  shopMinUnits = 1,          -- Mat Sniper: units that must be under the price before it offers a buy (1 = any)
   gearOverFlat = 0,          -- Gear tab: copper an item may cost above its vendor price
   gearOverPercent = 0,       -- Gear tab: or this percent of its vendor price, whichever allows more
   gearUsableOnly = true,     -- Gear tab: leave out gear this character can't use
@@ -243,8 +244,6 @@ SlashCmdList.VENDORSNIPER = function(input)
     VS.Darkmoon.ReportBonus() -- what the reputation bonus detection finds (hidden)
   elseif command == "darkmoontest" then
     VS.Darkmoon.SelfTest() -- the planner's test cases (hidden: for checking the add-on)
-  elseif command == "probe" then
-    VS.Shop.SetProbe(rest:lower())
   elseif command == "gear" then
     VS.Gear.Report() -- why random-suffix gear is or isn't in the Gear tab (hidden: for checking the add-on)
   elseif command == "session" then
