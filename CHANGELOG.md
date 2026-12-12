@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.6.0
+
+- New: Gear tab. Leveling gear on the auction house for about what a vendor pays for it, so wearing it for a few levels costs little or nothing. Filter by required level, set how much above vendor price you'll pay, and sort by level, item level or price. The Buy button and key buy from it, and gear bought there is never auto-sold.
+- Gear tab: Upgrades only shows just gear better than what you wear. Install Forever Leveling BiS and pick your spec with /bis for upgrades scored for your spec; without it, Polestar or item level decides.
+- Gear tab: each "of the ..." version is listed on its own with its stats, and the Suffix filter shows only the ones you want (e.g. of the Eagle).
+- Gear tab: gear you or your alts can craft for about vendor price is listed too, marked (c). Click it to search the materials.
+- Gear tab: gear your class can learn to use (a weapon skill, mail or plate at 40) shows with where to learn it.
+
 ## 2.5.2
 
 - Fixed: when several cheap auctions of an item had already been bought, Vendor Deals kept trying them one by one ("no longer for sale"). It now checks the item again and only offers what's still listed.
