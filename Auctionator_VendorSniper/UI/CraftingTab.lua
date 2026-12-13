@@ -467,17 +467,23 @@ function UI.CreateCraftingTab(parent)
   local craftsLabel = UI.Text(bar, "GameFontNormalSmall")
   craftsLabel:SetPoint("LEFT", 2, 0)
   craftsLabel:SetText("Crafts:")
+  -- how many crafts to buy for: type a number (it applies as you type), or - and +
+  local minusButton = UI.Button(bar, "-", 22, 22)
+  minusButton:SetPoint("LEFT", craftsLabel, "RIGHT", 6, 0)
   local craftsBox = CreateFrame("EditBox", nil, bar, "InputBoxTemplate")
   craftsBox:SetSize(36, 20)
-  craftsBox:SetPoint("LEFT", craftsLabel, "RIGHT", 10, 0)
+  craftsBox:SetPoint("LEFT", minusButton, "RIGHT", 8, 0)
   craftsBox:SetAutoFocus(false)
   craftsBox:SetNumeric(true)
   craftsBox:SetMaxLetters(3)
+  craftsBox:SetJustifyH("CENTER")
+  local plusButton = UI.Button(bar, "+", 22, 22)
+  plusButton:SetPoint("LEFT", craftsBox, "RIGHT", 4, 0)
   local missingText = UI.Text(bar, "GameFontHighlightSmall")
-  missingText:SetPoint("LEFT", craftsBox, "RIGHT", 12, 0)
+  missingText:SetPoint("LEFT", plusButton, "RIGHT", 12, 0)
   local searchButton = UI.Button(bar, "Search", 80, 24)
   searchButton:SetPoint("RIGHT", 0, 0)
-  local buyButton = UI.Button(bar, "Buy missing", 290, 24)
+  local buyButton = UI.Button(bar, "Buy missing", 110, 24)
   buyButton:SetPoint("RIGHT", searchButton, "LEFT", -6, 0)
   missingText:SetPoint("RIGHT", buyButton, "LEFT", -8, 0)
   VS.UI.craftBuyButton = buyButton -- the Buy key clicks it while it shows (UI/Bindings.lua)
@@ -492,13 +498,16 @@ function UI.CreateCraftingTab(parent)
       return
     end
     local list, cost, unpriced = MissingOf(openedLines)
-    if #list == 0 then
+    local step, clickable, detail = VS.CraftBuy.GetStep()
+    if detail then
+      missingText:SetText(GOLD .. detail .. "|r") -- what the next click does
+    elseif #list == 0 then
       missingText:SetText(GREEN .. "Nothing missing from the auction house." .. "|r")
     else
-      missingText:SetText(("Missing: %d material%s, about %s%s"):format(#list, #list == 1 and "" or "s",
-        VS.FormatMoney(cost), unpriced > 0 and (RED .. " +?|r") or ""))
+      missingText:SetText(("Missing for %d craft%s: %d material%s, about %s%s"):format(crafts,
+        crafts == 1 and "" or "s", #list, #list == 1 and "" or "s", VS.FormatMoney(cost),
+        unpriced > 0 and (RED .. " +?|r") or ""))
     end
-    local step, clickable = VS.CraftBuy.GetStep()
     if VS.CraftBuy.GetState() ~= VS.CraftBuy.IDLE then
       buyButton:SetText(step or "Buying...")
       buyButton:SetEnabled(clickable)
@@ -533,12 +542,31 @@ function UI.CreateCraftingTab(parent)
   end
   Reopen = Refresh
 
+  local function SetCrafts(count)
+    count = math.max(1, math.min(999, count))
+    if count ~= crafts then
+      crafts = count
+      VS.CraftBuy.Stop()
+      Refresh()
+    end
+  end
+  -- applies as you type (a moment after the last key), so the lines show the new amounts straight away
+  local typedAt = 0
+  craftsBox:SetScript("OnTextChanged", function(self, userInput)
+    if not userInput then
+      return
+    end
+    typedAt = GetTime()
+    C_Timer.After(0.4, function()
+      if GetTime() - typedAt >= 0.39 and tonumber(self:GetText()) then
+        SetCrafts(tonumber(self:GetText()))
+      end
+    end)
+  end)
   craftsBox:SetScript("OnEnterPressed", function(self)
-    crafts = math.max(1, math.min(999, tonumber(self:GetText()) or 1))
+    SetCrafts(tonumber(self:GetText()) or crafts)
     self:SetText(crafts)
     self:ClearFocus()
-    VS.CraftBuy.Stop()
-    Refresh()
   end)
   craftsBox:SetScript("OnEscapePressed", function(self)
     self:SetText(crafts)
@@ -548,6 +576,22 @@ function UI.CreateCraftingTab(parent)
     self:SetText(crafts)
   end)
   craftsBox:SetText(crafts)
+  minusButton:SetScript("OnClick", function()
+    SetCrafts(crafts - 1)
+    craftsBox:SetText(crafts)
+  end)
+  plusButton:SetScript("OnClick", function()
+    SetCrafts(crafts + 1)
+    craftsBox:SetText(crafts)
+  end)
+  craftsBox:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:AddLine("Crafts")
+    GameTooltip:AddLine("How many times you'll craft it: the materials lines and Buy missing count for all of"
+      .. " them, minus what you have.", 1, 1, 1, true)
+    GameTooltip:Show()
+  end)
+  craftsBox:SetScript("OnLeave", GameTooltip_Hide)
 
   buyButton:SetScript("OnClick", function()
     if VS.CraftBuy.GetState() ~= VS.CraftBuy.IDLE then

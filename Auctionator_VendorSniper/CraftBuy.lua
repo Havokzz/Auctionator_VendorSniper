@@ -230,22 +230,22 @@ function CraftBuy.Click()
   end
 end
 
--- What the button should say, and whether a click does something now.
+-- What the button should say (short), whether a click does something now, and the details for beside it.
 function CraftBuy.GetStep()
   local entry = Current()
   local of = ("(%d of %d)"):format(index, #queue)
   if state == CraftBuy.SEARCHING and entry then
-    return ("Checking %s... %s"):format(NameOf(entry), of), false
+    return "Checking...", false, ("Checking %s %s"):format(NameOf(entry), of)
   elseif state == CraftBuy.READY and offer then
-    return ("Buy %d %s for %s %s"):format(offer.quantity, NameOf(entry), VS.FormatMoney(offer.cost), of), true
-  elseif state == CraftBuy.QUOTING then
-    return "Getting the price...", false
+    return "Buy", true, ("%d %s for %s %s"):format(offer.quantity, NameOf(entry), VS.FormatMoney(offer.cost), of)
+  elseif state == CraftBuy.QUOTING and offer then
+    return "Wait...", false, ("Getting the price of %d %s %s"):format(offer.quantity, NameOf(entry), of)
   elseif state == CraftBuy.CONFIRM and quote then
-    return ("Confirm %d %s: %s"):format(offer.quantity, NameOf(entry), VS.FormatMoney(quote)), true
-  elseif state == CraftBuy.PURCHASING then
-    return "Buying...", false
+    return "Confirm", true, ("%d %s: %s quoted %s"):format(offer.quantity, NameOf(entry), VS.FormatMoney(quote), of)
+  elseif state == CraftBuy.PURCHASING and offer then
+    return "Buying...", false, ("Buying %d %s %s"):format(offer.quantity, NameOf(entry), of)
   end
-  return nil, false
+  return nil, false, nil
 end
 
 function CraftBuy.GetState()
