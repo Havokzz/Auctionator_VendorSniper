@@ -147,6 +147,52 @@ end
 
 -- The tab ----------------------------------------------------------------------------------------
 
+-- "Mon 4 Jan"
+local function Day(stamp)
+  return ("%s %d %s"):format(date("%a", stamp), date("*t", stamp).day, date("%b", stamp))
+end
+
+-- When it closes: "end of Sun 13 Dec" for midnight, else "Mon 14 Dec, 04:00".
+local function Closes(stamp)
+  local t = date("*t", stamp)
+  if t.hour == 0 and t.min == 0 then
+    return "end of " .. Day(stamp - 60)
+  end
+  return ("%s, %s"):format(Day(stamp), date("%H:%M", stamp))
+end
+
+-- Time from now until a timestamp: "2d 5h", "12h", or minutes only under an hour ("35m").
+local function Left(stamp)
+  local seconds = math.max(0, stamp - VS.Darkmoon.Now())
+  local days, hours = math.floor(seconds / 86400), math.floor(seconds % 86400 / 3600)
+  if days > 0 then
+    return ("%dd %dh"):format(days, hours)
+  elseif hours > 0 then
+    return ("%dh"):format(hours)
+  end
+  return ("%dm"):format(math.floor(seconds / 60))
+end
+
+-- One short line on the Faire: open where until when, setting up, or when and where the next one is.
+local function FaireText()
+  local ok, status = pcall(VS.Darkmoon.FaireStatus)
+  if not ok or not status then
+    return nil
+  end
+  if status.state == "open" then
+    -- the time left: orange under a day, red under an hour (the rest of the line stays green)
+    local seconds = status.closes - VS.Darkmoon.Now()
+    local colour = seconds < 3600 and "|cffff5050" or seconds < 86400 and "|cffff9900" or "|cff40ff40"
+    return ("|cff40ff40Faire open in %s until %s (|r%s%s left|r|cff40ff40).|r"):format(status.place,
+      Closes(status.closes), colour, Left(status.closes))
+  elseif status.state == "setup" then
+    return ("|cffffd100Faire setting up in %s, opens %s (in %s).|r"):format(status.place, Day(status.opens),
+      Left(status.opens))
+  end
+  return ("|cffff5050Faire isn't up. Next: %s, %s (in %s).|r"):format(status.next.place, Day(status.next.opens),
+    Left(status.next.opens))
+end
+
 function UI.CreateDarkmoonTab(parent)
   local panel = CreateFrame("Frame", "VendorSniperDarkmoonTab", parent)
   UI.AnchorInAuctionHouse(panel)
@@ -501,7 +547,7 @@ function UI.CreateDarkmoonTab(parent)
     return table.concat(lines, "\n")
   end
 
-  function Refresh()
+  local function RefreshSummary()
     local rep, standing = Darkmoon.Reputation()
     local tickets = Darkmoon.Tickets()
     local bonus, from = Darkmoon.RepBonus()
@@ -509,11 +555,19 @@ function UI.CreateDarkmoonTab(parent)
     -- short, to fit the button: "Rep +10% (auto)", or "Rep +10%" when set by hand
     bonusButton:SetText(from == "set" and ("Rep +%d%%"):format(bonus) or ("Rep +%d%% (auto)"):format(bonus))
     local perTurnIn = Darkmoon.REP_PER_TURN_IN * (1 + bonus / 100)
-    summary:SetText(("You: %s Darkmoon Prize Ticket%s, Darkmoon Faire reputation %d%s, level %d. Each turn-in"
-      .. " gives %s reputation%s; a tier stops paying at its cutoff."):format(tickets and tostring(tickets) or "?",
-      tickets == 1 and "" or "s", rep, standing and (" (" .. standing .. ")") or "", UnitLevel("player") or 0,
-      (perTurnIn % 1 == 0) and ("%d"):format(perTurnIn) or ("%.1f"):format(perTurnIn),
+    -- the Faire's status first, then yours
+    local faire = FaireText()
+    -- 100 x 1.1 isn't exactly 110 in floating point: show whole numbers without a decimal
+    local whole = math.abs(perTurnIn - math.floor(perTurnIn + 0.5)) < 0.05
+    summary:SetText((faire and (faire .. "\n") or "") .. ("You: %s ticket%s, rep %d%s, level %d, %s rep per"
+      .. " turn-in%s."):format(tickets and tostring(tickets) or "?", tickets == 1 and "" or "s", rep,
+      standing and (" (" .. standing .. ")") or "", UnitLevel("player") or 0,
+      whole and ("%d"):format(math.floor(perTurnIn + 0.5)) or ("%.1f"):format(perTurnIn),
       from == "Diplomat" and (" (Diplomat +%d%%)"):format(bonus) or ""))
+  end
+
+  function Refresh()
+    RefreshSummary()
     local rows = Darkmoon.GetRows()
     scrollBox:SetDataProvider(CreateDataProvider(rows), ScrollBoxConstants.RetainScrollPosition)
     local ok, text = pcall(PlanText, rows)
@@ -548,6 +602,7 @@ function UI.CreateDarkmoonTab(parent)
   VS.SafeRegister(panel, "UPDATE_FACTION")
   VS.SafeRegister(panel, "PLAYER_LEVEL_UP")
   panel:RegisterEvent("BAG_UPDATE_DELAYED") -- items bought or handed in: the plan buys fewer
+  VS.SafeRegister(panel, "CALENDAR_UPDATE_EVENT_LIST") -- the calendar loaded: it may name the Faire's place
   panel:SetScript("OnEvent", RefreshSoon)
 
   panel:SetScript("OnShow", function()
@@ -556,8 +611,19 @@ function UI.CreateDarkmoonTab(parent)
         C_Item.RequestLoadItemDataByID(itemID)
       end
     end
+    VS.Darkmoon.LoadCalendar()
     RefreshUpdateButton()
     Refresh()
+    -- the Faire's countdown: the summary line again every 30 seconds while the tab shows
+    if not panel.countdown then
+      panel.countdown = C_Timer.NewTicker(30, RefreshSummary)
+    end
+  end)
+  panel:SetScript("OnHide", function()
+    if panel.countdown then
+      panel.countdown:Cancel()
+      panel.countdown = nil
+    end
   end)
 
   panel:Hide()

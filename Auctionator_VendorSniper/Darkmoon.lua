@@ -528,3 +528,185 @@ function Darkmoon.Search(row)
     VS.Print("Auctionator's search failed: %s", tostring(err))
   end
 end
+
+-- When and where the Faire is -------------------------------------------------------------------------
+--
+-- The game's calendar first: its Darkmoon Faire events give the opening and closing times (on Forever, Monday
+-- to the following Monday), and the place when the description names it ("this time in idyllic Elwynn
+-- Forest", "at the foot of Thunder Bluff"). Without them, Wowhead's Forever guide (Dec 2026): the Faire arrives
+-- on the first Friday of every month and sets up over the weekend, opens on Monday and closes after the
+-- following Sunday, alternating between Elwynn Forest and Mulgore; December 2026 was in Mulgore, so months an
+-- even number away from it are Mulgore. /vsnipe faire shows what the calendar says, to copy.
+
+local PLACES = { Elwynn = "Elwynn Forest", Mulgore = "Mulgore" }
+-- words in a calendar description that name the place
+local PLACE_WORDS = { Elwynn = "Elwynn", Goldshire = "Elwynn", Mulgore = "Mulgore", ["Thunder Bluff"] = "Mulgore" }
+local ANCHOR_MONTH, ANCHOR_PLACE = 2026 * 12 + 12, "Mulgore"
+local DAY = 24 * 60 * 60
+
+local function At(year, month, day, hour, minute)
+  return time({ year = year, month = month, day = day, hour = hour or 0, min = minute or 0 })
+end
+
+-- The server's date and time now (the clock /time shows, and the calendar's).
+local function Now()
+  local now = C_DateAndTime and C_DateAndTime.GetCurrentCalendarTime and C_DateAndTime.GetCurrentCalendarTime()
+  if now then
+    return At(now.year, now.month, now.monthDay, now.hour, now.minute)
+  end
+  return time()
+end
+
+Darkmoon.Now = Now
+
+-- Whole days from now until a time, by date (tomorrow = 1).
+function Darkmoon.DaysUntil(stamp)
+  local a, b = date("*t", Now()), date("*t", stamp)
+  return math.floor((At(b.year, b.month, b.day, 12) - At(a.year, a.month, a.day, 12)) / DAY + 0.5)
+end
+
+-- The first Friday of a month (its day), and the place by the alternation.
+local function FairOf(year, month)
+  local weekday = date("*t", At(year, month, 1, 12)).wday -- 1 = Sunday
+  local friday = 1 + (6 - weekday) % 7
+  local even = ((year * 12 + month) - ANCHOR_MONTH) % 2 == 0
+  local place = even and ANCHOR_PLACE or (ANCHOR_PLACE == "Mulgore" and "Elwynn" or "Mulgore")
+  return friday, place
+end
+
+local function PlaceIn(text)
+  for word, place in pairs(PLACE_WORDS) do
+    if text:find(word, 1, true) then
+      return place
+    end
+  end
+end
+
+-- The calendar's Darkmoon Faire events from last month to two months ahead: { start, stop (timestamps), place
+-- (key of PLACES or nil), text (its name and description) }, by start; nil when the calendar has none.
+function Darkmoon.CalendarFaires()
+  if not (C_Calendar and C_Calendar.GetMonthInfo and C_Calendar.GetNumDayEvents and C_Calendar.GetDayEvent) then
+    return nil
+  end
+  local ok, list = pcall(function()
+    local shown = C_Calendar.GetMonthInfo(0)
+    local today = date("*t", Now())
+    local base = (today.year * 12 + today.month) - (shown.year * 12 + shown.month)
+    local found, list = {}, {}
+    for offset = base - 1, base + 2 do
+      local info = C_Calendar.GetMonthInfo(offset)
+      for day = 1, (info and info.numDays or 0) do
+        for index = 1, C_Calendar.GetNumDayEvents(offset, day) do
+          local event = C_Calendar.GetDayEvent(offset, day, index)
+          local from, to = event and event.startTime, event and event.endTime
+          if event and event.title and event.title:find("Darkmoon") and from and to then
+            local start = At(from.year, from.month, from.monthDay, from.hour, from.minute)
+            if not found[start] then
+              local text = event.title
+              local holiday = C_Calendar.GetHolidayInfo and C_Calendar.GetHolidayInfo(offset, day, index)
+              if holiday then
+                text = text .. " | " .. (holiday.name or "") .. " | " .. (holiday.description or "")
+              end
+              found[start] = true
+              list[#list + 1] = { start = start, stop = At(to.year, to.month, to.monthDay, to.hour, to.minute),
+                place = PlaceIn(text), text = text }
+            end
+          end
+        end
+      end
+    end
+    table.sort(list, function(a, b) return a.start < b.start end)
+    return list
+  end)
+  return ok and list and #list > 0 and list or nil
+end
+
+-- The Faire now: { state = "open" | "setup" | "closed", place (open or setting up), opens, closes, next =
+-- { place, opens } (closed), from = "calendar" | "schedule" }, with timestamps.
+function Darkmoon.FaireStatus()
+  local now = Now()
+  local calendar = Darkmoon.CalendarFaires()
+  if calendar then
+    for _, faire in ipairs(calendar) do
+      if now < faire.stop then
+        local place = faire.place
+        if not place then
+          local t = date("*t", faire.start)
+          local _, guess = FairOf(t.year, t.month)
+          place = guess
+        end
+        -- an event that starts on a Friday is the Faire arriving: it opens on Monday
+        local opens = date("*t", faire.start).wday == 6 and faire.start + 3 * DAY or faire.start
+        local status = { place = PLACES[place], opens = opens, closes = faire.stop, from = "calendar" }
+        if now >= opens then
+          status.state = "open"
+        elseif now >= faire.start then
+          status.state = "setup"
+        else
+          status.state, status.next = "closed", { place = PLACES[place], opens = opens }
+        end
+        return status
+      end
+    end
+  end
+  local t = date("*t", now)
+  local year, month = t.year, t.month
+  for _ = 1, 2 do
+    local friday, place = FairOf(year, month)
+    -- arrives Friday, opens Monday and closes the next Monday, at 04:00 server time (Forever's calendar, Dec 2026)
+    local arrives, opens, closes = At(year, month, friday, 4), At(year, month, friday + 3, 4),
+      At(year, month, friday + 10, 4)
+    local status = { place = PLACES[place], opens = opens, closes = closes, from = "schedule" }
+    if now >= opens and now < closes then
+      status.state = "open"
+      return status
+    elseif now >= arrives and now < opens then
+      status.state = "setup"
+      return status
+    elseif now < arrives then
+      status.state, status.next = "closed", { place = PLACES[place], opens = opens }
+      return status
+    end
+    month = month + 1 -- this month's Faire is over: the next one
+    if month > 12 then
+      year, month = year + 1, 1
+    end
+  end
+end
+
+-- Loads the game's calendar (it fills in a moment later), so FaireStatus can read the Faire there.
+function Darkmoon.LoadCalendar()
+  if C_Calendar and C_Calendar.OpenCalendar then
+    pcall(C_Calendar.OpenCalendar)
+  end
+end
+
+-- /vsnipe faire: what the calendar says about the Faire, and what the tab shows, in a box to copy from.
+function Darkmoon.ReportFaire()
+  Darkmoon.LoadCalendar()
+  local when = "%a %d %b %H:%M"
+  local lines = { ("Profiteer %s, Darkmoon Faire check, now %s (server time)"):format(VS.version or "(dev)",
+    date(when, Now())) }
+  if GetGameTime then
+    local hour, minute = GetGameTime()
+    lines[#lines + 1] = ("Server clock (/time): %02d:%02d. The calendar's times are server time too."):format(hour,
+      minute)
+  end
+  local calendar = Darkmoon.CalendarFaires()
+  if not calendar then
+    lines[#lines + 1] = "Calendar: no Darkmoon Faire events (or it hasn't loaded yet: try again in a few seconds)."
+  else
+    for _, faire in ipairs(calendar) do
+      lines[#lines + 1] = ("Calendar: %s to %s, place %s: %s"):format(date(when, faire.start), date(when, faire.stop),
+        faire.place or "not named", faire.text)
+    end
+  end
+  local status = Darkmoon.FaireStatus()
+  if status then
+    local next = status.next
+    lines[#lines + 1] = ("The tab shows (from the %s): %s, %s, opens %s%s."):format(status.from, status.state,
+      (next and next.place) or status.place or "?", date(when, (next and next.opens) or status.opens),
+      status.state ~= "closed" and (", closes " .. date(when, status.closes)) or "")
+  end
+  VS.UI.ShowCopyBox("Darkmoon Faire check", table.concat(lines, "\n"))
+end

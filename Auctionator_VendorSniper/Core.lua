@@ -244,6 +244,8 @@ SlashCmdList.VENDORSNIPER = function(input)
     VS.Darkmoon.ReportBonus() -- what the reputation bonus detection finds (hidden)
   elseif command == "darkmoontest" then
     VS.Darkmoon.SelfTest() -- the planner's test cases (hidden: for checking the add-on)
+  elseif command == "faire" then
+    VS.Darkmoon.ReportFaire()
   elseif command == "gear" then
     VS.Gear.Report(rest) -- why gear is or isn't in the Gear tab, e.g. "plate" (hidden: for checking)
   elseif command == "session" then
