@@ -12,8 +12,9 @@ local _, VS = ...
 -- Soulbound gear can't be listed or traded, so it's only compared on a character who can disenchant. Gear
 -- that isn't soulbound counts its disenchant value on every character, as it can be sent to an enchanter.
 -- Items vendors refuse (AutoSell.VendorsRefuse) count as worth nothing to a vendor.
--- The default bags only: each bag frame's UpdateItems is hooked (the combined bag and the separate bags, the
--- reagent bag included).
+-- The default bags: each bag frame's UpdateItems is hooked (the combined bag and the separate bags, the
+-- reagent bag included). Baganator, which replaces them: the icon is one of its corner widgets, registered
+-- through its public API (top right by default; players can move it in Baganator's icon corner settings).
 
 VS.BagIcons = {}
 local BagIcons = VS.BagIcons
@@ -26,13 +27,15 @@ local function IsOn()
   return VendorSniperDB ~= nil and VS.GetSetting("vendorBagIcons") ~= false -- nil: saved settings not loaded yet
 end
 
--- What to do with the bag item: "vendor", "disenchant", or nil (list it, or nothing to compare).
-local function Verdict(bag, slot)
-  local info = C_Container.GetContainerItemInfo(bag, slot)
+-- What to do with an item: "vendor", "disenchant", or nil (list it, or nothing to compare).
+-- info: its container item info (itemID, hyperlink or Baganator's itemLink, quality, isBound, hasNoValue).
+-- bag, slot: where it is in this character's bags; nil for an item seen elsewhere (an alt's bags in Baganator),
+-- which skips the equipment set check and doesn't compare soulbound gear.
+local function Verdict(info, bag, slot)
   if not (info and info.itemID) then
     return nil
   end
-  local link = info.hyperlink or info.itemID
+  local link = info.hyperlink or info.itemLink or info.itemID
   if not C_Item.GetItemInfo(link) then
     BagIcons.waiting = true -- not loaded yet: no icon until it is (see GET_ITEM_INFO_RECEIVED below)
     return nil
@@ -44,21 +47,21 @@ local function Verdict(bag, slot)
   if info.quality == Enum.ItemQuality.Poor then
     return sellPrice > 0 and "vendor" or nil -- junk goes to a vendor, whatever the auction house says
   end
-  if VS.InEquipmentSet(bag, slot) then
+  if bag and VS.InEquipmentSet(bag, slot) then
     return nil -- part of an equipment set: keep it, whatever it's worth (junk is never useful gear)
   end
   local cut = VS.Disenchant.AH_CUT
   local auction = 0
   if not info.isBound then
     -- by link: gear is priced by item level and suffix
-    auction = VS.Prices.AuctionByLink(info.hyperlink or info.itemID)
+    auction = VS.Prices.AuctionByLink(link)
     if not (auction and auction > 0) then
       return nil -- it can be listed, but at an unknown price: nothing to compare
     end
     auction = auction * cut
   end
   local disenchant = 0
-  if not info.isBound or VS.DisenchantClick.KnowsDisenchant() then
+  if not info.isBound or (bag and VS.DisenchantClick.KnowsDisenchant()) then
     disenchant = (VS.Disenchant.GetValue(link) or 0) * cut
   end
   local listed = math.max(auction, disenchant) -- the best the auction house pays, for the item or its materials
@@ -76,7 +79,8 @@ end
 local function UpdateButton(button)
   local ok, bag = pcall(button.GetBagID, button)
   local slot = button:GetID()
-  local verdict = IsOn() and ok and type(bag) == "number" and slot and slot > 0 and Verdict(bag, slot)
+  local verdict = IsOn() and ok and type(bag) == "number" and slot and slot > 0
+    and Verdict(C_Container.GetContainerItemInfo(bag, slot), bag, slot)
   local icon = button.VendorSniperCoin
   if verdict and not icon then
     icon = button:CreateTexture(nil, "OVERLAY", nil, 2)
@@ -118,11 +122,77 @@ local function EachBagFrame(fn)
   end
 end
 
+-- Baganator: where its item button's item is in this character's bags, or nil (an alt's bags, a bank seen
+-- away from the bank). The button's slot is checked to still hold the item Baganator is drawing.
+local function BaganatorSlot(button, link)
+  if not (button and type(button.GetBagID) == "function") then
+    return nil
+  end
+  local ok, bag = pcall(button.GetBagID, button)
+  local slot = button:GetID()
+  if ok and type(bag) == "number" and slot and slot > 0 and C_Container.GetContainerItemLink(bag, slot) == link then
+    return bag, slot
+  end
+end
+
+-- Baganator calls this to draw the widget on an item button; details: its item's info. Never returns nil, which
+-- would make Baganator retry every frame while an item loads: a refresh comes once it has (see below).
+local function BaganatorUpdate(icon, details)
+  if details and details.quality == Enum.ItemQuality.Poor and Baganator.API.IsCornerWidgetActive
+    and Baganator.API.IsCornerWidgetActive("junk") then
+    return false -- junk: Baganator's own junk coin already shows
+  end
+  local verdict = IsOn() and details and details.itemLink
+    and Verdict(details, BaganatorSlot(icon.VendorSniperButton, details.itemLink))
+  if verdict == "vendor" then
+    icon:SetTexture(COIN)
+  elseif verdict == "disenchant" then
+    icon:SetTexture(DISENCHANT)
+  end
+  return verdict and true or false
+end
+
+-- Baganator calls this once per item button for the widget it places in the corner.
+local function BaganatorInit(button)
+  local icon = button:CreateTexture(nil, "OVERLAY", nil, 2)
+  icon:SetSize(ICON_SIZE, ICON_SIZE)
+  icon.VendorSniperButton = button
+  return icon
+end
+
+local function RegisterBaganator()
+  local api = Baganator and Baganator.API
+  if BagIcons.baganator or not (api and type(api.RegisterCornerWidget) == "function") then
+    return
+  end
+  BagIcons.baganator = true
+  api.RegisterCornerWidget("Profiteer: sell to vendor or disenchant", "profiteer_vendor_disenchant",
+    BaganatorUpdate, BaganatorInit, { corner = "top_right", priority = 1 })
+end
+
 -- Redraws the icons of the open bags (after a scan brought new prices, or the setting changed).
 function BagIcons.Refresh()
   EachBagFrame(function(frame)
     if frame:IsShown() then
       UpdateFrame(frame)
+    end
+  end)
+  if BagIcons.baganator and type(Baganator.API.RequestItemButtonsRefresh) == "function" then
+    local reasons = Baganator.Constants and Baganator.Constants.RefreshReason
+    -- only the item widgets (nil, in older versions: everything)
+    Baganator.API.RequestItemButtonsRefresh(reasons and reasons.ItemWidgets and { reasons.ItemWidgets } or nil)
+  end
+end
+
+-- Baganator loads first (OptionalDeps); otherwise once it does.
+RegisterBaganator()
+if not BagIcons.baganator then
+  local baganatorLoad = CreateFrame("Frame")
+  baganatorLoad:RegisterEvent("ADDON_LOADED")
+  baganatorLoad:SetScript("OnEvent", function(self, _, name)
+    if name == "Baganator" then
+      RegisterBaganator()
+      self:UnregisterEvent("ADDON_LOADED")
     end
   end)
 end
