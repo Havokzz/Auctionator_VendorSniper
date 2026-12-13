@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.6.1
+
+- Mat Sniper: Min units replaces Grab single units. Only buy once at least this many units are under your price, so a lone cheap lure doesn't trigger a buy (ignored when fewer are left to buy).
+- Bag icons now show in Baganator (top right corner, movable in Baganator's icon settings).
+
 ## 2.6.0
 
 - New: Gear tab. Leveling gear on the auction house for about what a vendor pays for it, so wearing it for a few levels costs little or nothing. Filter by required level, set how much above vendor price you'll pay, and sort by level, item level or price. The Buy button and key buy from it, and gear bought there is never auto-sold.
