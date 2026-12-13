@@ -26,6 +26,7 @@ AutoSell.lua
 Profits.lua
 Sales.lua
 Shop.lua
+CraftBuy.lua
 MerchantBuy.lua
 Recipes.lua
 Crafting.lua

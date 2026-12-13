@@ -1,6 +1,8 @@
 local _, VS = ...
 
--- The "Crafting" tab: every recipe this character knows, sorted by profit per craft.
+-- The "Crafting" tab: every recipe this character knows, sorted by profit per craft. Clicking a recipe opens it:
+-- a line per material (how many the crafts need, how many this character has in bags and bank, how many to
+-- buy and what they cost), with Buy missing (CraftBuy.lua: one click per purchase) and Search at the bottom.
 
 local UI = VS.UI
 local Crafting = VS.Crafting
@@ -30,6 +32,43 @@ local SHORT_PROFESSION = {
 
 local GREY = "|cff808080"
 local GREEN, RED = "|cff40ff40", "|cffff5050"
+local GOLD = "|cffffd100"
+
+-- The opened recipe (one at a time), how many crafts to buy for, and materials left out of Buy missing.
+local opened -- recipeID
+local crafts = 1
+local excluded = {} -- itemID -> true
+
+-- A material line of the opened recipe: { kind = "mat", recipe, itemID, need, have, toBuy, price, source,
+-- vendor }. Vendor materials aren't bought here (buy them from a vendor).
+local function MaterialLines(recipe)
+  local lines = { { kind = "mathead", recipe = recipe } }
+  for _, reagent in ipairs(recipe.reagents) do
+    local need = reagent.quantity * crafts
+    local have = C_Item.GetItemCount(reagent.itemID, true) or 0
+    lines[#lines + 1] = { kind = "mat", recipe = recipe, itemID = reagent.itemID, need = need, have = have,
+      toBuy = math.max(0, need - have), price = reagent.price, source = reagent.source,
+      vendor = reagent.source == "vendor" }
+  end
+  return lines
+end
+
+-- What Buy missing buys for the opened recipe: { itemID, quantity, name } of the ticked auction materials, and
+-- their cost at the list's prices (unpriced counted apart).
+local function MissingOf(lines)
+  local list, cost, unpriced = {}, 0, 0
+  for _, line in ipairs(lines) do
+    if line.kind == "mat" and line.toBuy > 0 and not line.vendor and not excluded[line.itemID] then
+      list[#list + 1] = { itemID = line.itemID, quantity = line.toBuy, name = C_Item.GetItemInfo(line.itemID) }
+      if line.price then
+        cost = cost + line.price * line.toBuy
+      else
+        unpriced = unpriced + 1
+      end
+    end
+  end
+  return list, cost, unpriced
+end
 
 local function Money(value)
   return value and VS.FormatMoney(value) or "?"
@@ -82,7 +121,7 @@ local function ShowRowTooltip(row)
     GameTooltip:AddLine("No auction or vendor price for the crafted item yet.", 1, 0.5, 0.5)
   end
   GameTooltip:AddLine(" ")
-  GameTooltip:AddLine("Click to search the crafted item and its reagents in Auctionator's Shopping tab.", 0.6, 0.8, 1)
+  GameTooltip:AddLine("Click to see its materials and buy what's missing.", 0.6, 0.8, 1)
   GameTooltip:AddLine("Point at Sells for or Profit to see how the profit adds up.", 0.6, 0.8, 1)
   GameTooltip:Show()
 end
@@ -149,11 +188,41 @@ local function UpdateRowTooltip(row)
   end
 end
 
+local Reopen -- the tab's refresh, set when the tab is made
+
+local function ShowMaterialTooltip(row)
+  local line = row.data
+  GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
+  GameTooltip:SetItemByID(line.itemID)
+  GameTooltip:AddLine(" ")
+  if line.vendor then
+    GameTooltip:AddLine("Sold by vendors: buy it from one (Buy missing leaves it out).", 1, 0.82, 0, true)
+  else
+    GameTooltip:AddLine(("Ticked materials are bought by Buy missing. Click to %s it."):format(
+      excluded[line.itemID] and "tick" or "untick"), 0.6, 0.8, 1, true)
+  end
+  GameTooltip:AddLine("Have counts this character's bags and bank.", 0.7, 0.7, 0.7, true)
+  GameTooltip:Show()
+end
+
 local function BuildRow(row)
   row.vsBuilt = true
   row.highlight = row:CreateTexture(nil, "HIGHLIGHT")
   row.highlight:SetAllPoints()
   row.highlight:SetColorTexture(1, 1, 1, 0.08)
+  row.open = row:CreateTexture(nil, "BACKGROUND")
+  row.open:SetAllPoints()
+  row.open:SetColorTexture(0.4, 0.7, 1, 0.15)
+  row.matBack = row:CreateTexture(nil, "BACKGROUND")
+  row.matBack:SetAllPoints()
+  row.matBack:SetColorTexture(0, 0, 0, 0.35)
+  row.tickBox = row:CreateTexture(nil, "ARTWORK")
+  row.tickBox:SetTexture("Interface\\Buttons\\UI-CheckBox-Up")
+  row.tickBox:SetSize(18, 18)
+  row.tickBox:SetPoint("LEFT", 20, 0)
+  row.tick = row:CreateTexture(nil, "OVERLAY")
+  row.tick:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
+  row.tick:SetAllPoints(row.tickBox)
   row.icon = row:CreateTexture(nil, "ARTWORK")
   row.icon:SetSize(ROW_HEIGHT - 2, ROW_HEIGHT - 2)
   row.icon:SetPoint("LEFT", 4, 0)
@@ -167,11 +236,29 @@ local function BuildRow(row)
     row[column.key] = text
   end
   row:SetScript("OnClick", function(self)
-    if self.data then
-      Crafting.SearchReagents(self.data)
+    local data = self.data
+    if not data then
+      return
+    elseif data.kind == "mat" then
+      if not data.vendor then
+        excluded[data.itemID] = not excluded[data.itemID] or nil
+        Reopen()
+        ShowMaterialTooltip(self)
+      end
+    elseif data.kind == nil then
+      -- a recipe: open it, or close it when it's the open one
+      opened = opened ~= data.recipeID and data.recipeID or nil
+      VS.CraftBuy.Stop()
+      Reopen()
     end
   end)
   row:SetScript("OnEnter", function(self)
+    if self.data and self.data.kind == "mat" then
+      ShowMaterialTooltip(self)
+      return
+    elseif self.data and self.data.kind then
+      return
+    end
     self.tooltipKind = nil
     UpdateRowTooltip(self)
     self:SetScript("OnUpdate", UpdateRowTooltip)
@@ -183,13 +270,77 @@ local function BuildRow(row)
   end)
 end
 
+-- A material line (or the header above them) of the opened recipe, in the recipe columns: Need (In bags), Have
+-- (Makes), To buy (Cost), Price each (Sells for) and Cost (Profit).
+local function InitMaterialRow(row, data)
+  row.open:Hide()
+  row.matBack:Show()
+  row.profession:SetText("")
+  row.age:SetText("")
+  row.sold:SetText("")
+  row.icon:ClearAllPoints()
+  row.icon:SetPoint("LEFT", 42, 0)
+  if data.kind == "mathead" then
+    row.tickBox:Hide()
+    row.tick:Hide()
+    row.icon:Hide()
+    row.name:SetText(GOLD .. ("Materials for %d craft%s"):format(crafts, crafts == 1 and "" or "s") .. "|r")
+    row.craftable:SetText(GOLD .. "Need|r")
+    row.made:SetText(GOLD .. "Have|r")
+    row.cost:SetText(GOLD .. "To buy|r")
+    row.revenue:SetText(GOLD .. "Price each|r")
+    row.profit:SetText(GOLD .. "Cost|r")
+    return
+  end
+  row.icon:Show()
+  row.icon:SetTexture(C_Item.GetItemIconByID(data.itemID))
+  row.tickBox:SetShown(not data.vendor)
+  row.tick:SetShown(not data.vendor and not excluded[data.itemID])
+  local _, link = C_Item.GetItemInfo(data.itemID)
+  if not link then
+    C_Item.RequestLoadItemDataByID(data.itemID)
+  end
+  local out = excluded[data.itemID] or data.vendor
+  row.name:SetText((link or ("item " .. data.itemID)) .. (out and not data.vendor and (GREY .. "  (left out)|r") or ""))
+  row.craftable:SetText(data.need)
+  row.made:SetText(data.have >= data.need and (GREEN .. data.have .. "|r") or data.have)
+  row.cost:SetText(data.toBuy > 0 and data.toBuy or (GREY .. "0|r"))
+  row.revenue:SetText(data.price and ("%s %s(%s)|r"):format(VS.FormatMoney(data.price), GREY,
+    data.vendor and "vendor" or "AH") or (RED .. "no price|r"))
+  if data.toBuy == 0 then
+    row.profit:SetText(GREY .. "-|r")
+  elseif data.vendor then
+    row.profit:SetText(GREY .. "at a vendor|r")
+  elseif excluded[data.itemID] then
+    row.profit:SetText(GREY .. "left out|r")
+  else
+    row.profit:SetText(data.price and VS.FormatMoney(data.price * data.toBuy) or "?")
+  end
+end
+
 local function InitRow(row, data)
   if not row.vsBuilt then
     BuildRow(row)
   end
   row.data = data
   row.tooltipKind = nil -- a refresh under the cursor shows the new numbers
+  if data.kind then
+    InitMaterialRow(row, data)
+    return
+  end
+  row.matBack:Hide()
+  row.tickBox:Hide()
+  row.tick:Hide()
+  row.open:SetShown(data.recipeID == opened)
+  row.icon:Show()
+  row.icon:ClearAllPoints()
+  row.icon:SetPoint("LEFT", 4, 0)
   row.icon:SetTexture(data.icon)
+  -- the link (quality colour) can arrive after the list was built: an item that loaded late is looked up again
+  if not data.link then
+    local _, link = C_Item.GetItemInfo(data.output)
+    data.link = link
+  end
   row.name:SetText(data.link or data.name or ("item " .. data.output))
   row.profession:SetText(GREY .. (SHORT_PROFESSION[data.profession] or data.profession:sub(1, 4)) .. "|r")
   row.age:SetText(AgeText(data.age))
@@ -253,7 +404,7 @@ function UI.CreateCraftingTab(parent)
   end)
 
   local professionsText = UI.Text(panel, "GameFontNormal")
-  professionsText:SetPoint("TOPLEFT", 58, -10)
+  professionsText:SetPoint("TOPLEFT", parent.leftInset or 58, -10) -- right of the Profits/Leveling switch
   professionsText:SetPoint("RIGHT", updateButton, "LEFT", -10, 0)
 
   local function RefreshUpdateButton()
@@ -301,20 +452,152 @@ function UI.CreateCraftingTab(parent)
   emptyText:SetPoint("CENTER")
   emptyText:SetText("Open each of your profession windows once, so the addon can learn your recipes.")
 
-  -- bottom bar
+  -- bottom bar: a hint, or the opened recipe's crafts, missing cost, Buy missing and Search
   local hint = UI.Text(panel, "GameFontDisableSmall")
   hint:SetPoint("BOTTOMLEFT", 4, 12)
   hint:SetPoint("RIGHT", panel, "RIGHT", -8, 0)
   hint:SetText("Prices come from Auctionator's last scan (Update prices scans again). Sells for = the best of"
-    .. " auction house (after the 5% cut), vendor, or disenchanting. Click a row to search it and its reagents.")
+    .. " auction house (after the 5% cut), vendor, or disenchanting. Click a recipe to see its materials.")
+
+  local bar = CreateFrame("Frame", nil, panel)
+  bar:SetPoint("BOTTOMLEFT", 4, 4)
+  bar:SetPoint("BOTTOMRIGHT", -8, 4)
+  bar:SetHeight(28)
+  bar:Hide()
+  local craftsLabel = UI.Text(bar, "GameFontNormalSmall")
+  craftsLabel:SetPoint("LEFT", 2, 0)
+  craftsLabel:SetText("Crafts:")
+  local craftsBox = CreateFrame("EditBox", nil, bar, "InputBoxTemplate")
+  craftsBox:SetSize(36, 20)
+  craftsBox:SetPoint("LEFT", craftsLabel, "RIGHT", 10, 0)
+  craftsBox:SetAutoFocus(false)
+  craftsBox:SetNumeric(true)
+  craftsBox:SetMaxLetters(3)
+  local missingText = UI.Text(bar, "GameFontHighlightSmall")
+  missingText:SetPoint("LEFT", craftsBox, "RIGHT", 12, 0)
+  local searchButton = UI.Button(bar, "Search", 80, 24)
+  searchButton:SetPoint("RIGHT", 0, 0)
+  local buyButton = UI.Button(bar, "Buy missing", 290, 24)
+  buyButton:SetPoint("RIGHT", searchButton, "LEFT", -6, 0)
+  missingText:SetPoint("RIGHT", buyButton, "LEFT", -8, 0)
+  VS.UI.craftBuyButton = buyButton -- the Buy key clicks it while it shows (UI/Bindings.lua)
+
+  local openedRow, openedLines -- the opened recipe's row and material lines, from the last refresh
+
+  local function RefreshBar()
+    local open = openedRow ~= nil
+    bar:SetShown(open)
+    hint:SetShown(not open)
+    if not open then
+      return
+    end
+    local list, cost, unpriced = MissingOf(openedLines)
+    if #list == 0 then
+      missingText:SetText(GREEN .. "Nothing missing from the auction house." .. "|r")
+    else
+      missingText:SetText(("Missing: %d material%s, about %s%s"):format(#list, #list == 1 and "" or "s",
+        VS.FormatMoney(cost), unpriced > 0 and (RED .. " +?|r") or ""))
+    end
+    local step, clickable = VS.CraftBuy.GetStep()
+    if VS.CraftBuy.GetState() ~= VS.CraftBuy.IDLE then
+      buyButton:SetText(step or "Buying...")
+      buyButton:SetEnabled(clickable)
+      searchButton:SetText("Stop")
+    else
+      buyButton:SetText("Buy missing")
+      buyButton:SetEnabled(#list > 0)
+      searchButton:SetText("Search")
+    end
+  end
 
   local function Refresh()
     local text = ProfessionsText()
     professionsText:SetText(text or "No recipes yet")
     local rows = text and Crafting.GetRows() or {}
+    openedRow, openedLines = nil, nil
+    for i, row in ipairs(rows) do
+      if row.recipeID == opened then
+        openedRow, openedLines = row, MaterialLines(row)
+        for j, line in ipairs(openedLines) do
+          table.insert(rows, i + j, line)
+        end
+        break
+      end
+    end
+    if not openedRow then
+      opened = nil
+    end
     scrollBox:SetDataProvider(CreateDataProvider(rows), ScrollBoxConstants.RetainScrollPosition)
     emptyText:SetShown(#rows == 0)
+    RefreshBar()
   end
+  Reopen = Refresh
+
+  craftsBox:SetScript("OnEnterPressed", function(self)
+    crafts = math.max(1, math.min(999, tonumber(self:GetText()) or 1))
+    self:SetText(crafts)
+    self:ClearFocus()
+    VS.CraftBuy.Stop()
+    Refresh()
+  end)
+  craftsBox:SetScript("OnEscapePressed", function(self)
+    self:SetText(crafts)
+    self:ClearFocus()
+  end)
+  craftsBox:SetScript("OnEditFocusLost", function(self)
+    self:SetText(crafts)
+  end)
+  craftsBox:SetText(crafts)
+
+  buyButton:SetScript("OnClick", function()
+    if VS.CraftBuy.GetState() ~= VS.CraftBuy.IDLE then
+      VS.CraftBuy.Click() -- a purchase step: the click is what the game needs
+      return
+    end
+    if not openedLines then
+      return
+    end
+    local ok, why = VS.CraftBuy.Start((MissingOf(openedLines)))
+    if not ok then
+      VS.Print("can't buy the materials: %s.", why)
+    end
+  end)
+  buyButton:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:AddLine("Buy missing")
+    GameTooltip:AddLine(("Buys the ticked materials you're short of, one material at a time: click to check its"
+      .. " price, click to buy, click to confirm the price the auction house quotes. It won't pay more than %d%%"
+      .. " over Auctionator's price, and skips a material instead (with the reason in chat)."):format(20),
+      1, 1, 1, true)
+    GameTooltip:AddLine("The Buy key works too. Vendor materials are left out: buy them from a vendor.", 0.7, 0.7,
+      0.7, true)
+    GameTooltip:Show()
+  end)
+  buyButton:SetScript("OnLeave", GameTooltip_Hide)
+  searchButton:SetScript("OnClick", function()
+    if VS.CraftBuy.GetState() ~= VS.CraftBuy.IDLE then
+      VS.CraftBuy.Stop()
+    elseif openedRow then
+      Crafting.SearchReagents(openedRow, crafts)
+    end
+  end)
+  searchButton:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    if VS.CraftBuy.GetState() ~= VS.CraftBuy.IDLE then
+      GameTooltip:AddLine("Stop buying")
+    else
+      GameTooltip:AddLine("Search")
+      GameTooltip:AddLine("Searches the crafted item and its materials in Auctionator's Shopping tab.", 1, 1, 1,
+        true)
+    end
+    GameTooltip:Show()
+  end)
+  searchButton:SetScript("OnLeave", GameTooltip_Hide)
+  VS.On("CRAFT_BUY_CHANGED", function()
+    if panel:IsShown() then
+      RefreshBar()
+    end
+  end)
 
   -- several events can come at once; recalculate once
   local refreshPending = false
@@ -348,12 +631,32 @@ function UI.CreateCraftingTab(parent)
   end)
 
   panel:RegisterEvent("BAG_UPDATE_DELAYED")
-  panel:SetScript("OnEvent", RefreshSoon)
+  -- an item's data arriving late only changes names: redraw the rows on screen (at most twice a second)
+  panel:RegisterEvent("GET_ITEM_INFO_RECEIVED")
+  local namesPending = false
+  panel:SetScript("OnEvent", function(_, event)
+    if event ~= "GET_ITEM_INFO_RECEIVED" then
+      RefreshSoon()
+    elseif not namesPending and panel:IsShown() then
+      namesPending = true
+      C_Timer.After(0.5, function()
+        namesPending = false
+        scrollBox:ForEachFrame(function(row)
+          if row.data then
+            InitRow(row, row.data)
+          end
+        end)
+      end)
+    end
+  end)
 
   panel:SetScript("OnShow", function()
     RefreshUpdateButton()
     Crafting.LoadItems()
     Refresh()
+  end)
+  panel:SetScript("OnHide", function()
+    VS.CraftBuy.Stop()
   end)
 
   panel:Hide()

@@ -12,6 +12,14 @@ BINDING_NAME_VENDORSNIPER_SCAN = "Scan, or stop the scan"
 BINDING_NAME_VENDORSNIPER_PROFITS = "Open or close Profits"
 
 local function Press(key)
+  -- on the Crafting tab with a recipe open, Buy does Buy missing's next step (CraftBuy.lua)
+  local craftBuy = VS.UI.craftBuyButton
+  if key == "buy" and craftBuy and craftBuy:IsVisible() then
+    if craftBuy:IsEnabled() then
+      craftBuy:GetScript("OnClick")(craftBuy, "LeftButton", false)
+    end
+    return
+  end
   -- on the Mat Sniper tab the keys work its shopping list (Shop.lua): Buy does the next step, Skip stops
   if VS.UI.IsSniperTabShown and VS.UI.IsSniperTabShown() and VendorSniperDB.sniperView == "materials" then
     if key == "buy" then
