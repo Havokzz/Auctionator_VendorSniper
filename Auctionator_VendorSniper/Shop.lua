@@ -440,6 +440,38 @@ local function Recheck(entry)
   Watch(0)
 end
 
+-- For companion add-ons (they get this add-on's table from Profiteer_AddTab): search this item next, after
+-- any search under way, without touching a purchase in progress. Only while sniping, and only for an item
+-- Mat Sniper is sniping. True when it's queued.
+function Shop.CheckSoon(itemID)
+  if not active or state == Shop.IDLE then
+    return false
+  end
+  local entry
+  for _, candidate in ipairs(Shop.GetList()) do
+    if candidate.itemID == itemID and Wanted(candidate) then
+      entry = candidate
+      break
+    end
+  end
+  if not entry then
+    return false
+  end
+  if checking == entry or queue[1] == entry then
+    return true
+  end
+  for i = #queue, 1, -1 do
+    if queue[i] == entry then
+      table.remove(queue, i)
+    end
+  end
+  table.insert(queue, 1, entry)
+  if state == Shop.WATCHING and not checking then
+    SearchNext() -- in the pause between rounds: now
+  end
+  return true
+end
+
 -- The first ask for a batch: 40% of the units a search showed (4 or more), cheapest first. Other buyers take
 -- some within the second before the quote: in the test logs about half of batches were all gone by the first
 -- quote, and asking for every unit passed it least often. Replayed over 610 batches (Nov 2026), 80% passed
@@ -475,16 +507,18 @@ local function ReadCommodity(entry)
       break
     end
     local key = row.unitPrice .. ":" .. row.quantity
-    if known and (known[key] or 0) > now then
+    if row.containsOwnerItem then
+      -- our own auctions: the search keeps them in rows of their own (separateOwnerItems), and the server
+      -- never sells us our own, so they're skipped. Other sellers' units at the same price or above are still
+      -- bought (e.g. stacks listed at the price of a lure of ours). Not counted as the cheapest price either.
+    elseif known and (known[key] or 0) > now then
       skipped = skipped + 1
     else
       cheapest = cheapest or row.unitPrice
       -- sorted by unit price, and the server sells the cheapest units first: stop at the first row that's
-      -- too dear, or our own
-      if row.unitPrice > entry.maxPrice or row.containsOwnerItem then
-        if row.unitPrice > entry.maxPrice then
-          nextPrice = row.unitPrice
-        end
+      -- too dear
+      if row.unitPrice > entry.maxPrice then
+        nextPrice = row.unitPrice
         break
       end
       local units = row.quantity
