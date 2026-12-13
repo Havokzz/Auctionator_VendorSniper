@@ -714,66 +714,87 @@ function Gear.Rebuild(replaced)
   VS.Fire("GEAR_CHANGED", replaced)
 end
 
--- /vsnipe gear: every random-suffix version in the level range, counted by what keeps it out of the Gear tab
--- (the filters in the order the tab applies them), and the first few of the suffixes picked in the Suffix
--- filter with their details, printed to chat (for checking the add-on).
-function Gear.Report()
+-- /vsnipe gear [type]: the gear in the level range counted by what keeps it out of the Gear tab (the filters
+-- in the order the tab applies them), with a few examples, printed to chat (for checking the add-on). With a
+-- type ("plate", "staves", "neck"...), the gear whose Type column contains it; without, every random-suffix
+-- version, with examples of the suffixes picked in the Suffix filter.
+function Gear.Report(filter)
   local scan = VS.Scan.Current()
   if not scan then
     VS.Print("gear: no scan yet.")
     return
   end
+  filter = filter and strtrim(filter):lower() or ""
   local from, to = Gear.LevelRange()
   local picked = Gear.SuffixFilter()
   local upgradesOnly, usableOnly = VS.GetSetting("gearUpgradesOnly"), VS.GetSetting("gearUsableOnly")
   local counts = { inRange = 0, price = 0, usable = 0, noName = 0, suffix = 0, pending = 0, upgrade = 0, shown = 0 }
   local examples = 0
+  local function Check(itemID, info, version, suffix, name)
+    counts.inRange = counts.inRange + 1
+    local suffixName, fullName
+    if suffix then
+      suffixName, fullName = SuffixName(itemID .. ":" .. suffix, version.itemKey, name)
+    end
+    local usable, learn = Usable(info.classID, info.subclassID, info.equipLoc)
+    local maxPay = Gear.MaxPay(info.sellPrice)
+    local reason
+    if version.price > maxPay then
+      reason = "price"
+    elseif usableOnly and not (usable or learn) then
+      reason = "usable"
+    elseif suffix and picked and not suffixName then
+      reason = "noName"
+    elseif suffix and picked and not picked[suffixName] then
+      reason = "suffix"
+    end
+    local upgrade, text
+    if not reason then
+      upgrade, text = Gear.Upgrade(itemID, suffix, info, usable)
+      if upgradesOnly and upgrade == "pending" then
+        reason = "pending"
+      elseif upgradesOnly and upgrade == false then
+        reason = "upgrade"
+      else
+        reason = "shown"
+      end
+    end
+    counts[reason] = counts[reason] + 1
+    local example = filter ~= "" or not picked or (suffixName and picked[suffixName])
+    if example and examples < 6 then
+      examples = examples + 1
+      VS.Print("gear: %s (%s, level %d) - %s, price %s / max %s, usable %s%s, upgrade %s (%s)",
+        tostring(fullName or name), info.slot, info.reqLevel, reason, VS.FormatMoney(version.price),
+        VS.FormatMoney(maxPay), tostring(usable), learn and (" (" .. learn .. ")") or "", tostring(upgrade),
+        tostring(text))
+    end
+  end
   for _, itemID in ipairs(scan.order) do
     local item = scan.items[itemID]
-    local info = item and item.versions and Static(itemID)
+    local info = item and Static(itemID)
     if info and info.reqLevel >= from and info.reqLevel <= to then
       local name = GetItemInfo(itemID)
-      for suffix, version in pairs(item.versions) do
-        counts.inRange = counts.inRange + 1
-        local key = itemID .. ":" .. suffix
-        local suffixName, fullName = SuffixName(key, version.itemKey, name)
-        local usable, learn = Usable(info.classID, info.subclassID, info.equipLoc)
-        local maxPay = Gear.MaxPay(info.sellPrice)
-        local reason
-        if version.price > maxPay then
-          reason = "price"
-        elseif usableOnly and not (usable or learn) then
-          reason = "usable"
-        elseif picked and not suffixName then
-          reason = "noName"
-        elseif picked and not picked[suffixName] then
-          reason = "suffix"
-        end
-        local upgrade, text
-        if not reason then
-          upgrade, text = Gear.Upgrade(itemID, suffix, info, usable)
-          if upgradesOnly and upgrade == "pending" then
-            reason = "pending"
-          elseif upgradesOnly and upgrade == false then
-            reason = "upgrade"
+      if filter ~= "" then
+        if info.slot:lower():find(filter, 1, true) then
+          if item.versions then
+            for suffix, version in pairs(item.versions) do
+              Check(itemID, info, version, suffix, name)
+            end
           else
-            reason = "shown"
+            Check(itemID, info, item, nil, name)
           end
         end
-        counts[reason] = counts[reason] + 1
-        -- the picked suffixes (all of them without a filter): what became of the first few
-        if (not picked or (suffixName and picked[suffixName])) and examples < 6 then
-          examples = examples + 1
-          VS.Print("gear: %s - %s, price %s / max %s, upgrade %s (%s)", tostring(fullName or name), reason,
-            VS.FormatMoney(version.price), VS.FormatMoney(maxPay), tostring(upgrade), tostring(text))
+      elseif item.versions then
+        for suffix, version in pairs(item.versions) do
+          Check(itemID, info, version, suffix, name)
         end
       end
     end
   end
-  VS.Print("gear: levels %d-%d, %d suffixed versions: %d over Pay up to, %d unusable, %d name not loaded, %d other"
-    .. " suffixes, %d upgrade pending, %d not upgrades, %d shown. Upgrades by %s.", from, to, counts.inRange,
-    counts.price, counts.usable, counts.noName, counts.suffix, counts.pending, counts.upgrade, counts.shown,
-    Gear.UpgradeSource())
+  VS.Print("gear: levels %d-%d, %d %s: %d over Pay up to, %d unusable, %d name not loaded, %d other suffixes, %d"
+    .. " upgrade pending, %d not upgrades, %d shown. Upgrades by %s.", from, to, counts.inRange,
+    filter ~= "" and ("\"" .. filter .. "\" items") or "suffixed versions", counts.price, counts.usable,
+    counts.noName, counts.suffix, counts.pending, counts.upgrade, counts.shown, Gear.UpgradeSource())
 end
 
 -- Rebuilt at most twice a second while scan pages arrive, and only while someone looks at it.
