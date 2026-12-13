@@ -1,5 +1,6 @@
 # Local only, not part of the add-on: working notes and backups
 /PLAN.md
+/notes/
 /backups/
 
 # Build output (tools/package.py)
