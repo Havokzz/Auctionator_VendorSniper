@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.7.0
+
+- Crafting tab: click a recipe to see its materials, how many you have and what's missing for as many crafts as you like, and buy them, one click per purchase and never more than 20% over Auctionator's price.
+- Darkmoon tab: shows whether the Faire is up, where, and how long is left, or when and where the next one opens.
+- Fixed: Mat Sniper stopped at your own listings and missed other sellers' units after them, up to your max price.
+- Fixed: some Crafting tab item names showed white until the list was rebuilt.
+
 ## 2.6.1
 
 - Mat Sniper: Min units replaces Grab single units. Only buy once at least this many units are under your price, so a lone cheap lure doesn't trigger a buy (ignored when fewer are left to buy).
