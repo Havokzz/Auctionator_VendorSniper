@@ -633,11 +633,17 @@ local function ReadItems(entry, itemKey)
   local above -- the cheapest price per unit above the max (market)
   for index = 1, C_AuctionHouse.GetNumItemSearchResults(itemKey) do
     local row = C_AuctionHouse.GetItemSearchResultInfo(itemKey, index)
-    if row and row.buyoutAmount and not row.containsOwnerItem then
-      local each = row.buyoutAmount / math.max(1, row.quantity or 1)
+    -- bid-only auctions (no buyout) can't be bought outright: left out
+    if row and row.buyoutAmount and row.buyoutAmount > 0 and not row.containsOwnerItem then
+      -- a row of identical auctions (recipes, gear) gives the price of ONE and how many there are: one auction
+      -- holds at most a stack, so the price is per auction, divided only by its own stack size (an
+      -- unstackable item, or one whose data hasn't loaded, counts as 1)
+      local _, maxStack = VS.ItemData.GetSellInfo(row.itemLink or entry.itemID)
+      local stack = math.max(1, math.min(row.quantity or 1, maxStack or 1))
+      local each = row.buyoutAmount / stack
       cheapest = math.min(cheapest or each, each)
       if each <= entry.maxPrice then
-        auctions[#auctions + 1] = { auctionID = row.auctionID, price = row.buyoutAmount, quantity = row.quantity }
+        auctions[#auctions + 1] = { auctionID = row.auctionID, price = row.buyoutAmount, quantity = stack }
       else
         above = math.min(above or each, each)
       end
