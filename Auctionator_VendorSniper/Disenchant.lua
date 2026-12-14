@@ -50,11 +50,14 @@ local UNCOMMON_MIN_LEVEL = 5
 -- 23: 8 of 8); a player saw the same in game. Their dust and shard follow the classic bands.
 local FOREVER_WEAPON_ESSENCE = { minLevel = 21, maxLevel = 30, essence = { GREATER_MAGIC, 1, 2 } }
 
--- Green chances: main material, side material, shard. Forever's data: item level 21-25 gives the shard about
--- 11% of the time and the side material 15%; from 51 up the shard is about 3% and the side material 22%.
+-- Green chances: main material, side material, shard. Forever's data (Wowhead, each shard's greens, Dec 2026):
+-- the shard comes about 11% of the time at item level 21-25, 6.5% at 26-45 (6.3-6.5% over 13,000-18,000
+-- disenchants a shard), 5.3% at 46-50 and 3.4% from 51; the main material stays about 75%.
 local function GreenChances(itemLevel)
   if itemLevel >= 21 and itemLevel <= 25 then
     return 0.75, 0.15, 0.10
+  elseif itemLevel >= 26 and itemLevel <= 45 then
+    return 0.75, 0.185, 0.065
   elseif itemLevel >= 51 then
     return 0.75, 0.22, 0.03
   end
@@ -156,6 +159,12 @@ function Disenchant.GetMaterials(item)
     if classID == WEAPON and itemLevel >= FOREVER_WEAPON_ESSENCE.minLevel
       and itemLevel <= FOREVER_WEAPON_ESSENCE.maxLevel then
       essence = FOREVER_WEAPON_ESSENCE.essence
+    end
+    -- blues up to item level 20 give one more than greens: 2-3 dust or essence, about half each (Wowhead's
+    -- Forever data, Dec 2026: Lesser Magic 2.45 a drop over 196, Greater Magic 2.36 over 1419, Strange Dust 2.48
+    -- over 728, against 1.5-1.9 from greens)
+    if quality == Enum.ItemQuality.Rare and itemLevel <= RARE_AS_GREEN_MAX_LEVEL then
+      dust, essence = { dust[1], 2, 3 }, { essence[1], 2, 3 }
     end
     -- armor: mostly dust; weapons: mostly essence
     local main, side = dust, essence
