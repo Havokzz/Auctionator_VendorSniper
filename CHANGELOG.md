@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.7.1
+
+- Fixed: Mat Sniper's Last check cut off the cheapest price when nothing was under yours.
+
 ## 2.7.0
 
 - Crafting tab: click a recipe to see its materials, how many you have and what's missing for as many crafts as you like, and buy them, one click per purchase and never more than 20% over Auctionator's price.
