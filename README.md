@@ -6,9 +6,13 @@
 
 An unofficial companion add-on for [Auctionator](https://www.curseforge.com/wow/addons/auctionator) on **WoW Forever**. It finds auctions you can resell to a vendor for a profit, snipes crafting materials listed below your price, shows which of your crafts make money and how well your auctions sell, and handles the merchant chores around them. **Auctionator is required.**
 
+**Money saved is money made:** Profiteer doesn't just help you earn gold, much of it is about spending less. It finds the cheapest crafting materials, Merchant's Favor, supply reputation and Darkmoon Prize Tickets, leveling gear you can wear and sell back for about what you paid, and shows whether an item is cheaper from a merchant or on the auction house.
+
 **Highly customisable:** most features can be turned on or off in the options, so you only get the parts you want.
 
 The add-on adds one **Profiteer** tab to the auction house, with **Vendor Deals**, **Gear**, **Crafting**, **Mat Sniper**, **Merchant's Favor**, **Writs** and **Darkmoon** as tabs inside it.
+
+![The Mat Sniper tab: a shopping list of materials with a max price each, one ticked for sniping](https://raw.githubusercontent.com/Havokzz/Auctionator_VendorSniper/main/media/screenshots/mat-sniper.png?v=2.7.0)
 
 ## Vendor Deals
 
@@ -56,7 +60,8 @@ Lists your recipes by profit: material cost (from the auction house or a vendor,
 ![The Crafting tab, recipes sorted by profit](https://raw.githubusercontent.com/Havokzz/Auctionator_VendorSniper/main/media/screenshots/crafting-tab.png)
 
 - **Update prices** searches every product and material again.
-- Clicking a recipe searches the crafted item and its materials in Auctionator's Shopping tab.
+- **Click a recipe** to open it: a line for each material with how many your crafts need, how many you have in your bags and bank, how many to buy and what they cost. Set how many you want to craft with the **Crafts** box.
+- **Buy missing** buys what you're short of, one material at a time (a click to buy, a click to confirm the quoted price), never more than 20% over Auctionator's price. Untick a material to leave it out; vendor materials are left for a vendor. **Search** opens the recipe and its materials in Auctionator's Shopping tab.
 - Point at a recipe's **Sells for** or **Profit** to see how the profit adds up, including the auction house's 5% cut.
 - **Sold** shows how much of that item you've sold when you put it up for auction (see Your sell rate under Tooltips).
 - Recipes are learned when you open a profession window.
@@ -69,8 +74,6 @@ Lists your recipes by profit: material cost (from the auction house or a vendor,
 ## Mat Sniper
 
 A shopping list for crafting materials that get listed far below their usual price and sell out within seconds.
-
-![The Mat Sniper tab: a shopping list of materials with a max price each, one ticked for sniping](https://raw.githubusercontent.com/Havokzz/Auctionator_VendorSniper/main/media/screenshots/mat-sniper.png)
 
 - Add items with the search bar: type a name and pick it from the list that appears, or click the bar and Shift+click an item. Set the most you'll pay for each unit in its gold, silver and copper boxes (for example 4 silver for Runecloth), and optionally how many you want in **To buy**. It counts down as you buy, and the item is done at 0. Untick an item to keep it on the list without sniping it: fewer ticked items are each checked more often, which matters when cheap listings sell within seconds.
 - Press **Start sniping**: the add-on searches just the items on your list, over and over, until something is at or below your price. Then one press of the button, or the **Buy** key binding, buys every unit under your price at once. WoW needs a press for each purchase, so it can't buy entirely on its own.
@@ -98,6 +101,14 @@ The **Writs** tab ranks Craftsman's Writ orders by what a point of supply factio
 
 - For each order: the zone where it's handed in, the reputation, the order's auction house price, the cheapest way to get the item it asks for (auction house, vendor, or crafting it yourself), the Coin Pouch, and the gold **per rep**. A green + means the coin pays more than the order costs.
 - Run **Update prices** once so the add-on learns the items the orders ask for. Each order counts once per character: orders you've done fade out at the bottom. Click **Zone** to group the orders by zone, to buy everything for one zone in one go.
+
+## Darkmoon
+
+Ranks the Darkmoon Faire turn-in items by gold per ticket, so you know the cheapest way to Darkmoon Prize Tickets.
+
+- For each turn-in item: its tier, how many make one hand-in, the auction house price each and per turn-in, and the gold per ticket. Tiers you can't use any more (your level or Faire reputation) are greyed out.
+- Pick a goal (the Storage Box, the epic neck, or your own number of tickets) and the planner lists the cheapest turn-ins to buy for it. **Search the plan** opens them in Auctionator.
+- The top line says whether the Faire is up, where, and how long is left, or when and where the next one opens, from the game's calendar.
 
 ## Merchants
 
