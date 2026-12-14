@@ -138,7 +138,7 @@ local function ResultText(entry)
   elseif result.units > 0 then
     text = ("%s%d under your price|r for %s"):format(GREEN, result.units, VS.FormatMoney(result.cost))
   else
-    text = GREY .. "None under your price; cheapest " .. VS.FormatMoney(result.cheapest or 0) .. "|r"
+    text = GREY .. "Cheapest " .. VS.FormatMoney(result.cheapest or 0) .. "|r"
   end
   return text
 end
