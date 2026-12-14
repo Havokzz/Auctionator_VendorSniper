@@ -248,6 +248,9 @@ local function BuildRow(row)
     elseif data.kind == nil then
       -- a recipe: open it, or close it when it's the open one
       opened = opened ~= data.recipeID and data.recipeID or nil
+      if opened and crafts == 0 then
+        crafts = 1 -- a new recipe after a finished run starts at one craft again
+      end
       VS.CraftBuy.Stop()
       Reopen()
     end
@@ -284,7 +287,8 @@ local function InitMaterialRow(row, data)
     row.tickBox:Hide()
     row.tick:Hide()
     row.icon:Hide()
-    row.name:SetText(GOLD .. ("Materials for %d craft%s"):format(crafts, crafts == 1 and "" or "s") .. "|r")
+    row.name:SetText(GOLD .. (crafts == 0 and "Materials (set Crafts to buy for more)"
+      or ("Materials for %d craft%s"):format(crafts, crafts == 1 and "" or "s")) .. "|r")
     row.craftable:SetText(GOLD .. "Need|r")
     row.made:SetText(GOLD .. "Have|r")
     row.cost:SetText(GOLD .. "To buy|r")
@@ -492,6 +496,9 @@ function UI.CreateCraftingTab(parent)
 
   local function RefreshBar()
     local open = openedRow ~= nil
+    if not craftsBox:HasFocus() then
+      craftsBox:SetText(crafts)
+    end
     bar:SetShown(open)
     hint:SetShown(not open)
     if not open then
@@ -501,6 +508,8 @@ function UI.CreateCraftingTab(parent)
     local step, clickable, detail = VS.CraftBuy.GetStep()
     if detail then
       missingText:SetText(GOLD .. detail .. "|r") -- what the next click does
+    elseif crafts == 0 then
+      missingText:SetText(GREY .. "Done. Set Crafts to buy for more." .. "|r")
     elseif #list == 0 then
       missingText:SetText(GREEN .. "Nothing missing from the auction house." .. "|r")
     else
@@ -543,7 +552,7 @@ function UI.CreateCraftingTab(parent)
   Reopen = Refresh
 
   local function SetCrafts(count)
-    count = math.max(1, math.min(999, count))
+    count = math.max(0, math.min(999, count)) -- 0: nothing to buy (after a finished run)
     if count ~= crafts then
       crafts = count
       VS.CraftBuy.Stop()
@@ -640,6 +649,14 @@ function UI.CreateCraftingTab(parent)
   VS.On("CRAFT_BUY_CHANGED", function()
     if panel:IsShown() then
       RefreshBar()
+    end
+  end)
+  -- a buying run finished: crafts back to 0, so Buy missing greys out until a new number is set
+  VS.On("CRAFT_BUY_DONE", function()
+    crafts = 0
+    craftsBox:SetText(crafts)
+    if panel:IsShown() then
+      Refresh()
     end
   end)
 

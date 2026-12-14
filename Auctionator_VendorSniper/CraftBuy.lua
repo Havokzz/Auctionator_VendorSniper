@@ -96,6 +96,9 @@ local function Finish()
     VS.Print("all %d missing materials bought.", bought)
   end
   queue, index, offer = {}, 0, nil
+  -- the run went through every material (not stopped): the Crafting tab sets its crafts to 0, so another
+  -- click on Buy missing can't start a new round by accident
+  VS.Fire("CRAFT_BUY_DONE")
 end
 
 local function NextMaterial()
