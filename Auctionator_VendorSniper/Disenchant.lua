@@ -114,11 +114,19 @@ local WEAPON, ARMOR = 2, 4
 local NOT_DISENCHANTABLE_SLOTS = { INVTYPE_BODY = true, INVTYPE_TABARD = true, INVTYPE_NON_EQUIP_IGNORE = true }
 
 -- Gear the game won't let you disenchant. The client has no function that says so, so they're listed here.
+-- Wands made by enchanters can't be disenchanted: every Enchanting recipe on Wowhead's Forever data that makes
+-- a wand (Dec 2026), none of which has disenchant results there, unlike other wands.
 local NOT_DISENCHANTABLE_ITEMS = {
-  [11287] = true, -- Lesser Magic Wand    (made by enchanters)
-  [11288] = true, -- Greater Magic Wand   (made by enchanters)
-  [11289] = true, -- Lesser Mystic Wand   (made by enchanters)
-  [11290] = true, -- Greater Mystic Wand  (made by enchanters)
+  [11287] = true,  -- Lesser Magic Wand
+  [11288] = true,  -- Greater Magic Wand
+  [11289] = true,  -- Lesser Mystic Wand
+  [11290] = true,  -- Greater Mystic Wand
+  [249144] = true, -- Twisted Nether Wand
+  [249232] = true, -- Lesser Eternal Wand
+  [249234] = true, -- Dreambough Wand (reported by a player)
+  [249237] = true, -- Greater Eternal Wand
+  [249385] = true, -- Brilliant Wand
+  [279246] = true, -- Torch of Light
 }
 
 local function Band(bands, itemLevel)
