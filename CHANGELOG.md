@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Vendor Deals: a Deals dropdown (also in Options) replaces the Include disenchant value checkbox: Vendor only, Disenchant only or Both. Disenchant only lists gear at its disenchant value even when a vendor pays more; deals over Max risk are dropped. /vsnipe deals sets it.
+
 ## 2.7.2
 
 - Fixed: Mat Sniper split a recipe's or gear's price over identical auctions (14g 98s for 3 showed as 4g 99s 33c), so Last check was wrong and it could buy above your max; bid-only auctions no longer show as 0c.

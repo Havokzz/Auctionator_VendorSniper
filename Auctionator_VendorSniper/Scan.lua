@@ -353,7 +353,7 @@ local function AddResult(scan, result)
 end
 
 -- Creates, updates or drops the deal for one item. False while its vendor price isn't loaded.
--- An item's value is its vendor price, or its disenchant value when that option is on and it's higher.
+-- An item's value comes from the deal source setting: its vendor price, its disenchant value, or the higher.
 local function CheckItem(scan, itemID, minProfit)
   local value, via, sellPrice, maxStack = VS.Disenchant.DealValue(itemID, scan.priceOf)
   local known = scan.deals[itemID]
@@ -370,11 +370,15 @@ local function CheckItem(scan, itemID, minProfit)
   end
   local item = scan.items[itemID]
   -- every possible disenchant result: gives the risk of a loss. Above the "Max disenchant risk" option, the
-  -- item counts at its vendor price instead.
+  -- item counts at its vendor price instead, or is dropped when only disenchant deals are wanted.
   local outcomes
   if via == "disenchant" then
     outcomes = VS.Disenchant.GetOutcomes(materials, scan.priceOf)
     if outcomes and VS.Disenchant.TooRisky(outcomes, item.price) then
+      if VS.GetSetting("dealSource") == "disenchant" then
+        scan.deals[itemID] = nil
+        return true
+      end
       value, via, outcomes = sellPrice, "vendor", nil
     end
   end
@@ -594,22 +598,22 @@ function Scan.UpdateDeal(deal)
   VS.Fire("DEALS_CHANGED")
 end
 
--- A new minimum profit, or turning disenchant values on or off, applies to the list right away: every item
+-- A new minimum profit, max risk or deal source applies to the list right away: every item
 -- of the last scan is checked again. While a scan runs, its final pass uses the new setting anyway.
-VS.On("SETTINGS_CHANGED", function(key)
+VS.On("SETTINGS_CHANGED", function(key, value)
   if key == "dealSort" then
     SortDeals(VS.deals)
     VS.Fire("DEALS_CHANGED", true) -- the buy flow starts over from the new top deal
     return
   end
-  if key ~= "minItemProfit" and key ~= "includeDisenchant" and key ~= "maxDisenchantRisk" then
+  if key ~= "minItemProfit" and key ~= "dealSource" and key ~= "maxDisenchantRisk" then
     return
   end
   if state ~= Scan.IDLE then
     return
   end
   if not lastScan then
-    if key == "includeDisenchant" then
+    if key == "dealSource" and value ~= "vendor" then
       VS.Print("disenchant values count from the next scan.")
     end
     return

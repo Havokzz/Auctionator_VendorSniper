@@ -339,20 +339,42 @@ function UI.CreateDealsTab(parent)
     { "Gear bought for its disenchant value isn't marked.", 0.7, 0.7, 0.7 },
     { "/vsnipe clearsell forgets the marks.", 0.6, 0.8, 1 },
   })
-  -- "Include disenchant value": gear also counts when disenchanting it is worth more than its price
-  local _, disenchantLabel = Checkbox("Include disenchant value", "includeDisenchant", {
-    { "Gear also counts as a deal when disenchanting it is worth more than its price. The profit is the"
-      .. " expected value of the materials at Auctionator's prices, minus the 5% auction house cut, minus the"
-      .. " price." },
-    { "Such deals show DE in the Worth column. You need Enchanting (or an enchanter) to turn them into"
-      .. " materials, and the materials still have to be sold.", 0.7, 0.7, 0.7 },
-    { "The Risk column shows how often disenchanting one is worth less than its price. Max risk, on this"
-      .. " row, leaves out the riskiest.", 0.7, 0.7, 0.7 },
-  }, sellLabel)
+  -- "Deals": what auctions are compared with: the vendor price, the disenchant value or both
+  local dealsLabel = UI.Text(panel, "GameFontNormalSmall")
+  dealsLabel:SetPoint("LEFT", sellLabel, "RIGHT", 14, 0)
+  dealsLabel:SetText("Deals:")
+  local dealsDropdown = CreateFrame("DropdownButton", nil, panel, "WowStyle1DropdownTemplate")
+  dealsDropdown:SetWidth(118)
+  dealsDropdown:SetPoint("LEFT", dealsLabel, "RIGHT", 4, 0)
+  dealsDropdown:SetupMenu(function(_, root)
+    for _, source in ipairs(VS.DEAL_SOURCES) do
+      local option = root:CreateRadio(source.text, function()
+        return VS.GetSetting("dealSource") == source.key
+      end, function()
+        if VS.GetSetting("dealSource") ~= source.key then
+          VS.SetSetting("dealSource", source.key)
+        end
+      end)
+      option:SetTooltip(function(tooltip)
+        GameTooltip_SetTitle(tooltip, source.text)
+        GameTooltip_AddNormalLine(tooltip, source.tooltip)
+        if source.key ~= "vendor" then
+          GameTooltip_AddInstructionLine(tooltip, "Disenchant deals show DE in the Worth column. Their profit is"
+            .. " the materials' expected value at Auctionator's prices; you need Enchanting (or an enchanter),"
+            .. " and the materials still have to be sold. The Risk column shows how often one loses money.")
+        end
+      end)
+    end
+  end)
+  VS.On("SETTINGS_CHANGED", function(key)
+    if key == "dealSource" then
+      dealsDropdown:GenerateMenu() -- shows the new choice (the options page changes it too)
+    end
+  end)
 
   -- "Sort": the list's order, which is also the order the Buy button buys in
   local sortLabel = UI.Text(panel, "GameFontNormalSmall")
-  sortLabel:SetPoint("LEFT", disenchantLabel, "RIGHT", 20, 0)
+  sortLabel:SetPoint("LEFT", dealsDropdown, "RIGHT", 12, 0)
   sortLabel:SetText("Sort:")
   local sortDropdown = CreateFrame("DropdownButton", nil, panel, "WowStyle1DropdownTemplate")
   sortDropdown:SetWidth(130)
@@ -433,8 +455,8 @@ function UI.CreateDealsTab(parent)
         .. " (the Risk column) aren't listed or bought. 100% = off.", 1, 1, 1, true)
       GameTooltip:AddLine("Most gear gives dust most of the time, and the rarer essences and shards make up the"
         .. " average, so a deal that profits on average can still lose on most single items.", 0.8, 0.8, 0.8, true)
-      if not VS.GetSetting("includeDisenchant") then
-        GameTooltip:AddLine("Only applies while \"Include disenchant value\" is on.", 1, 0.5, 0.25, true)
+      if VS.GetSetting("dealSource") == "vendor" then
+        GameTooltip:AddLine("Only applies while Deals is set to Disenchant only or Both.", 1, 0.5, 0.25, true)
       end
     end,
   })
@@ -557,8 +579,9 @@ function UI.CreateDealsTab(parent)
       if Scan.IsBusy() then
         emptyText:SetText("Scanning - the deals will appear here when the scan is done.")
       elseif VS.dealsScannedAt then
-        emptyText:SetText(VS.GetSetting("includeDisenchant")
-          and "No auctions below vendor or disenchant value right now."
+        local source = VS.GetSetting("dealSource")
+        emptyText:SetText(source == "both" and "No auctions below vendor or disenchant value right now."
+          or source == "disenchant" and "No auctions below disenchant value right now."
           or "No auctions below vendor price right now.")
       else
         emptyText:SetText("Click Scan to find auctions selling below vendor price.")

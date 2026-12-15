@@ -42,9 +42,9 @@ local function Header(text)
   Gap(24)
 end
 
-local function Description(anchor, text)
+local function Description(anchor, text, offset)
   local description = UI.Text(panel, "GameFontDisableSmall")
-  description:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -3)
+  description:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -(offset or 3))
   description:SetPoint("RIGHT", panel, "RIGHT", -16, 0)
   description:SetWordWrap(true)
   description:SetText(text)
@@ -65,6 +65,36 @@ local function Checkbox(setting, label, description)
     check:SetChecked(VS.GetSetting(setting) and true or false)
   end
   Gap(40)
+end
+
+-- One of a few choices (each { key, text, tooltip }) in a dropdown, saved as the choice's key.
+local function Dropdown(setting, label, description, choices)
+  local text = UI.Text(panel, "GameFontHighlight")
+  text:SetPoint("TOPLEFT", 26, y - 6)
+  text:SetText(label)
+  local dropdown = CreateFrame("DropdownButton", nil, panel, "WowStyle1DropdownTemplate")
+  dropdown:SetWidth(150)
+  dropdown:SetPoint("LEFT", text, "RIGHT", 14, 0)
+  dropdown:SetupMenu(function(_, root)
+    for _, choice in ipairs(choices) do
+      local option = root:CreateRadio(choice.text, function()
+        return VS.GetSetting(setting) == choice.key
+      end, function()
+        if VS.GetSetting(setting) ~= choice.key then
+          VS.SetSetting(setting, choice.key)
+        end
+      end)
+      option:SetTooltip(function(tooltip)
+        GameTooltip_SetTitle(tooltip, choice.text)
+        GameTooltip_AddNormalLine(tooltip, choice.tooltip)
+      end)
+    end
+  end)
+  Description(text, description, 12)
+  refreshers[#refreshers + 1] = function()
+    dropdown:GenerateMenu()
+  end
+  Gap(56)
 end
 
 -- An amount of money: typed like 50c, 1s50c or 2g; saved on Enter or when leaving the box.
@@ -176,8 +206,8 @@ MoneyField("minItemProfit", "Minimum profit per item",
   "Deals that earn less than this per item aren't listed or bought.", 1)
 MoneyField("maxSpend", "Max spend per session",
   "Buying stops after spending this much until you log out or reload. 0 = no limit.", 0)
-Checkbox("includeDisenchant", "Include disenchant value",
-  "Gear also counts as a deal when disenchanting it is worth more than its price (shown as DE).")
+Dropdown("dealSource", "Deals", "What auctions are compared with: the vendor price, the disenchant value of gear"
+  .. " (shown as DE), or whichever is worth more. Also a dropdown on the Vendor Deals tab.", VS.DEAL_SOURCES)
 PercentField("maxDisenchantRisk", "Max disenchant risk",
   "Disenchant deals more likely than this to lose money on one item aren't listed or bought (most gear gives"
   .. " dust most of the time; essences and shards make up the average). 100% = no limit.")

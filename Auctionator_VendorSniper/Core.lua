@@ -9,7 +9,7 @@ local DEFAULTS = {
   minItemProfit = 1, -- copper each item must earn at least (vendor price minus what we pay)
   maxSpend = 0,      -- copper per session, 0 = no limit
   sellToVendor = false, -- mark purchases and sell them at the next merchant
-  includeDisenchant = false, -- gear also counts as a deal when disenchanting it is worth more than the price
+  dealSource = "vendor",     -- what a deal is worth: "vendor" price, "disenchant" value or "both" (VS.DEAL_SOURCES)
   maxDisenchantRisk = 100,   -- percent: disenchant deals more likely to lose money aren't bought (100 = no limit)
   dealSort = "profit",       -- the Vendor Deals list's order, picked in its Sort dropdown (Scan.SORTS)
   altClickDisenchant = true, -- Alt+click a bag item to disenchant it
@@ -32,6 +32,19 @@ local DEFAULTS = {
   gearUpgradesOnly = true,   -- Gear tab: only gear better than what this character wears (Gear.Upgrade)
   gearSort = "reqLevel",     -- Gear tab: the list's order (Gear.SORTS), also the order the Buy button buys in
   gearSortDescending = false,
+}
+
+-- The Vendor Deals tab's "Deals" dropdown, also in the options: what an auction is compared with.
+VS.DEAL_SOURCES = {
+  { key = "vendor", text = "Vendor only",
+    tooltip = "Auctions cheaper than a vendor pays for the item. Disenchant values aren't used." },
+  { key = "disenchant", text = "Disenchant only",
+    tooltip = "Gear priced against what disenchanting it is worth (after the 5% auction house cut), even when a"
+      .. " vendor would pay more. Min profit and Max risk apply; a deal over Max risk is dropped, never listed at"
+      .. " its vendor price." },
+  { key = "both", text = "Both",
+    tooltip = "Whichever is worth more: the vendor price or the disenchant value. A disenchant deal over Max risk"
+      .. " counts at its vendor price instead." },
 }
 
 VS.session = { spent = 0, vendorValue = 0, purchases = 0 }
@@ -178,6 +191,8 @@ local function PrintHelp()
   print(("  /vsnipe maxrisk <percent>   - skip disenchant deals more likely than this to lose money,"
     .. " 100 = off (now %s)")
     :format(maxRisk < 100 and (maxRisk .. "%") or "off"))
+  print(("  /vsnipe deals <vendor|disenchant|both> - what Vendor Deals compares auctions with (now %s)")
+    :format(VS.GetSetting("dealSource")))
   print("  /vsnipe scan                - scan the auction house (it must be open)")
   print("  /vsnipe stop                - stop the scan; the deals found so far stay")
   print("  /vsnipe profits             - open the Profits window: what your purchases earned, by day")
@@ -220,6 +235,16 @@ SlashCmdList.VENDORSNIPER = function(input)
     value = math.max(0, math.min(100, math.floor(value + 0.5)))
     VS.SetSetting("maxDisenchantRisk", value)
     VS.Print("max disenchant risk: %s", value < 100 and (value .. "% chance of a loss per item") or "off")
+  elseif command == "deals" then
+    local wanted = rest:lower()
+    for _, source in ipairs(VS.DEAL_SOURCES) do
+      if wanted == source.key or wanted == source.text:lower() then
+        VS.SetSetting("dealSource", source.key)
+        VS.Print("Vendor Deals: %s.", source.text:lower())
+        return
+      end
+    end
+    VS.Print("usage: /vsnipe deals vendor, disenchant or both (now %s)", VS.GetSetting("dealSource"))
   elseif command == "debug" then
     VendorSniperDB.debug = not VendorSniperDB.debug
     VS.Print("debug trace %s.", VendorSniperDB.debug and "on" or "off")
@@ -268,6 +293,11 @@ loader:SetScript("OnEvent", function(self, _, name)
   end
   self:UnregisterEvent("ADDON_LOADED")
   VendorSniperDB = VendorSniperDB or {}
+  if VendorSniperDB.dealSource == nil and VendorSniperDB.includeDisenchant ~= nil then
+    -- the "Include disenchant value" checkbox became the deal source dropdown
+    VendorSniperDB.dealSource = VendorSniperDB.includeDisenchant and "both" or "vendor"
+  end
+  VendorSniperDB.includeDisenchant = nil
   for key, value in pairs(DEFAULTS) do
     if VendorSniperDB[key] == nil then
       VendorSniperDB[key] = value
