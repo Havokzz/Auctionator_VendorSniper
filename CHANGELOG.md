@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.7.2
+
+- Fixed: Mat Sniper split a recipe's or gear's price over identical auctions (14g 98s for 3 showed as 4g 99s 33c), so Last check was wrong and it could buy above your max; bid-only auctions no longer show as 0c.
+- Fixed: Dreambough Wand and other wands made by enchanters counted as disenchant deals, though they can't be disenchanted.
+- Fixed: blues up to item level 20 disenchant into 2-3 dust or essence, not 1-2, so their disenchant value was too low.
+- Green gear from item level 26 to 45 gives a shard slightly more often (6.5%).
+- Crafting tab: after Buy missing finishes, Crafts goes back to 0, so extra clicks can't start another round of buying.
+
 ## 2.7.1
 
 - Fixed: Mat Sniper's Last check cut off the cheapest price when nothing was under yours.
