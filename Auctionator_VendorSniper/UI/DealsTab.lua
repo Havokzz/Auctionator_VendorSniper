@@ -290,8 +290,22 @@ function UI.CreateDealsTab(parent)
   scanButton:SetScript("OnLeave", function()
     GameTooltip:Hide()
   end)
+  -- top right: Options (Options > Profiteer), with Profits to its left
+  local optionsButton = UI.Button(panel, "Options", 80, 24)
+  optionsButton:SetPoint("TOPRIGHT", -8, -4)
+  optionsButton:SetScript("OnClick", function()
+    VS.OpenOptions()
+  end)
+  optionsButton:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
+    GameTooltip:SetText("Options")
+    GameTooltip:AddLine("Opens Profiteer's options: minimum profit, max spend, deals, risk, auto-scan and more."
+      .. " Also /vsnipe options.", 1, 1, 1, true)
+    GameTooltip:Show()
+  end)
+  optionsButton:SetScript("OnLeave", GameTooltip_Hide)
   local profitsButton = UI.ProfitsButton(panel)
-  profitsButton:SetPoint("TOPRIGHT", -8, -4)
+  profitsButton:SetPoint("RIGHT", optionsButton, "LEFT", -6, 0)
   local scanStatus = UI.Text(panel, "GameFontNormal")
   scanStatus:SetPoint("LEFT", scanButton, "RIGHT", 10, 0)
   scanStatus:SetPoint("RIGHT", profitsButton, "LEFT", -10, 0)
@@ -520,7 +534,7 @@ function UI.CreateDealsTab(parent)
   targetText:SetPoint("BOTTOMLEFT", 4, 50)
   targetText:SetPoint("RIGHT", panel, "RIGHT", -8, 0)
 
-  local buyButton = UI.Button(panel, "", 400, 32)
+  local buyButton = UI.Button(panel, "", 360, 32)
   buyButton:SetPoint("BOTTOMLEFT", 4, 10)
   buyButton:SetScript("OnClick", function()
     -- a real click: purchases are allowed here. Only reads come before Buy.Click, which must make the
@@ -537,9 +551,70 @@ function UI.CreateDealsTab(parent)
     Buy.Skip()
   end)
   UI.dealsButtons = { buy = buyButton, skip = skipButton } -- for the key bindings (UI/Bindings.lua)
+
+  -- Auto-scan, beside Skip: while it's on and this tab is open at the auction house, a scan starts on its own
+  -- autoScanSeconds after the last one finished (yours or its own), or straight away when switched on after
+  -- a while. It waits while a scan runs or a purchase is under way, and never buys: each purchase still needs
+  -- your click or the Buy key (the game's rule).
+  local autoButton = UI.Button(panel, "", 120, 32)
+  autoButton:SetPoint("LEFT", skipButton, "RIGHT", 8, 0)
+  local autoSince = 0 -- time() when auto-scan was switched on: no scan is due before it
+  local autoStarted = 0 -- time() when it last started a scan: a scan that fails to finish isn't retried at once
+  local function AutoInterval()
+    return math.max(30, tonumber(VS.GetSetting("autoScanSeconds")) or 60)
+  end
+  -- seconds until the next automatic scan (0 or less: due), or nil when it's off
+  local function AutoDue()
+    if not VS.GetSetting("autoScan") then
+      return nil
+    end
+    return math.max(autoSince, (VS.dealsScannedAt or 0) + AutoInterval(), autoStarted + 30) - time()
+  end
+  local function RefreshAuto()
+    local due = AutoDue()
+    if not due then
+      autoButton:SetText("Auto-scan: off")
+    elseif Scan.IsBusy() then
+      autoButton:SetText("Auto: scanning")
+    elseif due > 0 then
+      autoButton:SetText(("Auto-scan %d:%02d"):format(math.floor(due / 60), due % 60))
+    else
+      autoButton:SetText("Auto: waiting")
+    end
+  end
+  -- every second while the tab is open: start the scan that's due, unless something is under way
+  local function AutoTick()
+    local due = AutoDue()
+    if due and due <= 0 and not Scan.IsBusy() and Buy.GetState() == Buy.IDLE
+      and AuctionHouseFrame and AuctionHouseFrame:IsShown() then
+      autoStarted = time()
+      Scan.Start()
+    end
+    RefreshAuto()
+  end
+  autoButton:SetScript("OnClick", function()
+    local on = not VS.GetSetting("autoScan")
+    autoSince = on and time() or 0
+    VS.SetSetting("autoScan", on)
+    AutoTick()
+  end)
+  autoButton:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:AddLine("Auto-scan")
+    GameTooltip:AddLine(("Click to turn it %s. While it's on and this tab is open, the auction house is scanned"
+      .. " again %ds after each scan finishes, so new deals turn up on their own. It waits while a scan runs or"
+      .. " you're buying."):format(VS.GetSetting("autoScan") and "off" or "on", AutoInterval()), 1, 1, 1, true)
+    GameTooltip:AddLine("Buying still takes your click or the Buy key: the game doesn't let add-ons buy on their"
+      .. " own.", 0.7, 0.7, 0.7, true)
+    GameTooltip:AddLine("Change the time between scans in Options > Profiteer, or with /vsnipe autoscan 90.", 0.7,
+      0.7, 0.7, true)
+    GameTooltip:Show()
+  end)
+  autoButton:SetScript("OnLeave", GameTooltip_Hide)
+
   -- as tall as the buttons, beside them: room for two lines (see SessionText)
   local sessionText = UI.Text(panel, "GameFontHighlightSmall", "RIGHT")
-  sessionText:SetPoint("TOPLEFT", skipButton, "TOPRIGHT", 12, 0)
+  sessionText:SetPoint("TOPLEFT", autoButton, "TOPRIGHT", 12, 0)
   sessionText:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -8, 10)
   sessionText:SetJustifyV("MIDDLE")
   sessionText:SetWordWrap(true)
@@ -630,11 +705,15 @@ function UI.CreateDealsTab(parent)
     if panel:IsShown() then
       RefreshStatus()
       RefreshBuy()
+      RefreshAuto()
     end
   end)
-  VS.On("SETTINGS_CHANGED", function()
+  VS.On("SETTINGS_CHANGED", function(key)
     if panel:IsShown() then
       RefreshStatus()
+      if key == "autoScan" or key == "autoScanSeconds" then
+        AutoTick()
+      end
     end
   end)
   VS.On("BUY_CHANGED", function()
@@ -650,6 +729,7 @@ function UI.CreateDealsTab(parent)
     if elapsed >= (Scan.IsBusy() and 0.25 or 1) then
       elapsed = 0
       RefreshStatus() -- scan progress, cooldown countdown
+      AutoTick()
     end
   end)
   panel:SetScript("OnShow", function()
@@ -659,6 +739,7 @@ function UI.CreateDealsTab(parent)
     Buy.UseList(Buy.DEALS)
     Buy.SetActive(true)
     RefreshBuy()
+    AutoTick()
   end)
   panel:SetScript("OnHide", function()
     Buy.Release(Buy.DEALS)

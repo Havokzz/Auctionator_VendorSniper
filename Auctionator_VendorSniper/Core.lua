@@ -8,6 +8,8 @@ VS.callerID = addonName -- identifies us to Auctionator's API
 local DEFAULTS = {
   minItemProfit = 1, -- copper each item must earn at least (vendor price minus what we pay)
   maxSpend = 0,      -- copper per session, 0 = no limit
+  autoScan = false,  -- Vendor Deals scans again on its own while the tab is open (UI/DealsTab.lua)
+  autoScanSeconds = 60, -- seconds from the end of one scan to the next automatic one (at least 30)
   sellToVendor = false, -- mark purchases and sell them at the next merchant
   dealSource = "vendor",     -- what a deal is worth: "vendor" price, "disenchant" value or "both" (VS.DEAL_SOURCES)
   maxDisenchantRisk = 100,   -- percent: disenchant deals more likely to lose money aren't bought (100 = no limit)
@@ -194,6 +196,8 @@ local function PrintHelp()
   print(("  /vsnipe deals <vendor|disenchant|both> - what Vendor Deals compares auctions with (now %s)")
     :format(VS.GetSetting("dealSource")))
   print("  /vsnipe scan                - scan the auction house (it must be open)")
+  print(("  /vsnipe autoscan <on|off|seconds> - Vendor Deals scans again on its own (now %s, every %ds)")
+    :format(VS.GetSetting("autoScan") and "on" or "off", VS.GetSetting("autoScanSeconds")))
   print("  /vsnipe stop                - stop the scan; the deals found so far stay")
   print("  /vsnipe profits             - open the Profits window: what your purchases earned, by day")
   print("  /vsnipe session             - what you bought this session")
@@ -235,6 +239,19 @@ SlashCmdList.VENDORSNIPER = function(input)
     value = math.max(0, math.min(100, math.floor(value + 0.5)))
     VS.SetSetting("maxDisenchantRisk", value)
     VS.Print("max disenchant risk: %s", value < 100 and (value .. "% chance of a loss per item") or "off")
+  elseif command == "autoscan" or command == "auto" then
+    local word = rest:lower()
+    local seconds = tonumber((word:gsub("s$", "")))
+    if word == "on" or word == "off" then
+      VS.SetSetting("autoScan", word == "on")
+    elseif seconds then
+      VS.SetSetting("autoScanSeconds", math.max(30, math.floor(seconds + 0.5)))
+    else
+      VS.Print("usage: /vsnipe autoscan on, off, or the seconds between scans (30 or more), e.g. /vsnipe autoscan 90")
+      return
+    end
+    VS.Print(VS.GetSetting("autoScan") and "auto-scan: on, %ds after each scan finishes."
+      or "auto-scan: off (when on: %ds after each scan finishes).", VS.GetSetting("autoScanSeconds"))
   elseif command == "deals" then
     local wanted = rest:lower()
     for _, source in ipairs(VS.DEAL_SOURCES) do

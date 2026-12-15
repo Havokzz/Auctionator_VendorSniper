@@ -48,6 +48,10 @@ local removedAt = {} -- itemID -> GetTime() the buy flow found nothing left to b
 local live    -- the scan whose pages are arriving (see NewScan)
 local lastScan -- the last complete scan, rechecked when a setting changes what counts as a deal
 local finishing -- the scan being finished: every page is in, its vendor prices load and its deals are found
+-- A scan after another (a rescan, or auto-scan) doesn't empty the list: the deals before it (by item) stay,
+-- each updated in place once the new results reach its item, and those the new scan doesn't find again drop
+-- out when it ends. nil for a scan into an empty list.
+local previous
 local NewScan -- defined below
 
 VS.deals = {}
@@ -136,6 +140,7 @@ end
 local function Stop(message, ...)
   scanId = scanId + 1
   live = nil
+  previous = nil
   ListenWhileScanning(false)
   SetState(Scan.IDLE)
   if message then
@@ -152,9 +157,16 @@ local function BeginScanning(by, newDriver, awaiting)
   startedAt, lastPageAt, lastNudgeAt = GetTime(), GetTime(), 0
   ListenWhileScanning(true)
   live = NewScan()
-  VS.deals, VS.dealsByItem, lastScan, finishing = {}, nil, nil, nil
+  finishing = nil
   VS.dealsStoppedAt = nil
-  VS.Fire("DEALS_CHANGED", true)
+  if VS.dealsByItem and next(VS.dealsByItem) then
+    -- a rescan: the list stays (see previous); the deal being bought stays the same deal
+    previous = VS.dealsByItem
+  else
+    previous = nil
+    VS.deals, VS.dealsByItem, lastScan = {}, nil, nil
+    VS.Fire("DEALS_CHANGED", true)
+  end
   SetState(Scan.SCANNING, 0, VendorSniperDB.lastScanResults or DEFAULT_EXPECTED)
   VS.Print("scan started%s. Keep the auction house open until it reaches 95%%.", by and (" by " .. by) or "")
   local function CheckStall()
@@ -419,14 +431,28 @@ local function CheckItem(scan, itemID, minProfit)
 end
 
 -- Shows the scan's current deals in the list. replaced = the buy flow should start over from the top deal.
-local function Publish(scan, replaced)
+-- keepUnseen (a rescan still running, or stopped): the previous list's deals whose item the scan hasn't reached
+-- yet stay in the list; without it (the scan finished) only its own deals are shown.
+local function Publish(scan, replaced, keepUnseen)
+  local byItem = scan.deals
+  if keepUnseen and previous then
+    byItem = {}
+    for itemID, deal in pairs(scan.deals) do
+      byItem[itemID] = deal
+    end
+    for itemID, deal in pairs(previous) do
+      if not scan.items[itemID] and not byItem[itemID] then
+        byItem[itemID] = deal
+      end
+    end
+  end
   local deals = {}
-  for _, deal in pairs(scan.deals) do
+  for _, deal in pairs(byItem) do
     deals[#deals + 1] = deal
   end
   SortDeals(deals)
   VS.deals = deals
-  VS.dealsByItem = scan.deals
+  VS.dealsByItem = byItem
   VS.Fire("DEALS_CHANGED", replaced)
 end
 
@@ -439,7 +465,7 @@ local function PublishSoon(id)
   C_Timer.After(0.5, function()
     publishPending = false
     if id == scanId and live then
-      Publish(live)
+      Publish(live, nil, true)
     end
   end)
 end
@@ -482,7 +508,7 @@ local function Evaluate(id, scan, missing)
       return
     end
     Publish(scan)
-    lastScan, finishing = scan, nil
+    lastScan, finishing, previous = scan, nil, nil
     VS.dealsScannedAt = time()
     VS.dealsStoppedAt = nil
     local seconds = GetTime() - startedAt
@@ -537,8 +563,12 @@ end
 
 function Scan.RemoveDeal(deal)
   removedAt[deal.itemID] = GetTime()
-  if VS.dealsByItem and VS.dealsByItem[deal.itemID] == deal then
-    VS.dealsByItem[deal.itemID] = nil
+  -- out of the list, and (during a rescan, where the list is a merged copy) out of the running scan and the
+  -- previous list too, so the next update doesn't bring it back
+  for _, byItem in ipairs({ VS.dealsByItem or {}, previous or {}, live and live.deals or {} }) do
+    if byItem[deal.itemID] == deal then
+      byItem[deal.itemID] = nil
+    end
   end
   for i, other in ipairs(VS.deals) do
     if other == deal then
@@ -569,9 +599,12 @@ function Scan.Stop()
       end)
     end
   end
+  local before = previous
   Stop()
   if scan then
-    Publish(scan)
+    previous = before -- the deals not reached yet stay (a rescan stopped partway)
+    Publish(scan, nil, true)
+    previous = nil
     lastScan = scan
   end
   VS.dealsScannedAt, VS.dealsStoppedAt = time(), overall

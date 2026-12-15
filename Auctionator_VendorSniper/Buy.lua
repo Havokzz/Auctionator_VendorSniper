@@ -192,6 +192,15 @@ end
 
 -- Nothing (affordable and) profitable is left for the current deal, so it leaves the list. `reason` says
 -- why; it's printed when the player clicked the row, so it never just vanishes from under the cursor.
+-- Takes the deal being worked on off its list. The caller moves on itself (NextAt), so the list change this
+-- fires mustn't move on too (see ListChanged).
+local removing = false
+local function RemoveTarget()
+  removing = true
+  source.remove(target)
+  removing = false
+end
+
 local function DealGone(reason)
   reason = reason or "nothing below its value is left (someone else bought it, or it was relisted higher)"
   if picked then
@@ -200,7 +209,7 @@ local function DealGone(reason)
     VS.Debug("buy: removed %s: %s", target.name or target.itemID, reason)
   end
   local position = Position(target)
-  source.remove(target)
+  RemoveTarget()
   NextAt(position)
 end
 
@@ -753,7 +762,7 @@ local function ItemBought()
     local units, total = ItemTotals(offer.auctions)
     UpdateTarget(cheapest, units, total)
   else
-    source.remove(target) -- every auction below its value was bought
+    RemoveTarget() -- every auction below its value was bought
   end
   NextAt(position)
 end
@@ -764,7 +773,7 @@ local function CommodityBought()
   RecordPurchase({ itemID = target.itemID, link = target.link or target.name, price = quote or offer.price,
     quantity = offer.quantity, worth = WorthOf(target), via = target.via, commodity = true, money = moneyBefore })
   local position = Position(target)
-  source.remove(target)
+  RemoveTarget()
   NextAt(position)
 end
 
@@ -949,8 +958,11 @@ local function ListChanged(event, replaced)
   if not active or event ~= source.event then
     return
   end
-  if replaced and (state == Buy.IDLE or state == Buy.SEARCHING or state == Buy.READY) then
+  local between = state == Buy.IDLE or state == Buy.SEARCHING or state == Buy.READY -- no purchase under way
+  if replaced and between then
     Next()
+  elseif between and target and not removing and not tContains(source.list(), target) then
+    Next() -- the deal being worked on left the list (a rescan didn't find it again): on to the next
   elseif state == Buy.IDLE and not target and #source.list() > 0 then
     Next()
   end

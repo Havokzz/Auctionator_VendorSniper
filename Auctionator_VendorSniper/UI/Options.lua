@@ -142,7 +142,8 @@ local function MoneyField(setting, label, description, minimum)
 end
 
 -- A whole percentage from 0 to 100; saved on Enter or when leaving the box.
-local function PercentField(setting, label, description)
+-- A whole number from minimum to maximum, with its unit after the box ("%", "s").
+local function NumberField(setting, label, description, unit, minimum, maximum)
   local text = UI.Text(panel, "GameFontHighlight")
   text:SetPoint("TOPLEFT", 26, y - 4)
   text:SetText(label)
@@ -153,7 +154,7 @@ local function PercentField(setting, label, description)
   edit:SetMaxLetters(4)
   local sign = UI.Text(panel, "GameFontHighlight")
   sign:SetPoint("LEFT", edit, "RIGHT", 4, 0)
-  sign:SetText("%")
+  sign:SetText(unit)
   Description(text, description)
 
   local function Show()
@@ -161,11 +162,11 @@ local function PercentField(setting, label, description)
     edit:SetCursorPosition(0)
   end
   local function Save()
-    local value = tonumber((edit:GetText():gsub("%%", "")))
+    local value = tonumber((edit:GetText():gsub("[%%s ]", "")))
     if not value then
-      VS.Print("couldn't read \"%s\" as a percentage from 0 to 100.", edit:GetText())
+      VS.Print("couldn't read \"%s\" as a number from %d to %d.", edit:GetText(), minimum, maximum)
     else
-      value = math.max(0, math.min(100, math.floor(value + 0.5)))
+      value = math.max(minimum, math.min(maximum, math.floor(value + 0.5)))
       if value ~= VS.GetSetting(setting) then
         VS.SetSetting(setting, value)
       end
@@ -188,6 +189,10 @@ local function PercentField(setting, label, description)
   Gap(40)
 end
 
+local function PercentField(setting, label, description)
+  NumberField(setting, label, description, "%", 0, 100)
+end
+
 -- Layout -------------------------------------------------------------------------------------------
 
 local title = UI.Text(panel, "GameFontNormalLarge")
@@ -206,13 +211,16 @@ MoneyField("minItemProfit", "Minimum profit per item",
   "Deals that earn less than this per item aren't listed or bought.", 1)
 MoneyField("maxSpend", "Max spend per session",
   "Buying stops after spending this much until you log out or reload. 0 = no limit.", 0)
-Dropdown("dealSource", "Deals", "What auctions are compared with: the vendor price, the disenchant value of gear"
-  .. " (shown as DE), or whichever is worth more. Also a dropdown on the Vendor Deals tab.", VS.DEAL_SOURCES)
+Dropdown("dealSource", "Deals",
+  "Compare auctions with the vendor price, the disenchant value (DE), or whichever pays more.", VS.DEAL_SOURCES)
 PercentField("maxDisenchantRisk", "Max disenchant risk",
-  "Disenchant deals more likely than this to lose money on one item aren't listed or bought (most gear gives"
-  .. " dust most of the time; essences and shards make up the average). 100% = no limit.")
+  "Skip disenchant deals more likely than this to lose money on one item. 100% = no limit.")
 Checkbox("sellToVendor", "Sell bought items to vendors",
-  "Items the Buy button buys are sold automatically at the next merchant. Gear bought to disenchant isn't.")
+  "Items the Buy button buys are sold at the next merchant (not gear bought to disenchant).")
+Checkbox("autoScan", "Auto-scan",
+  "Vendor Deals scans again on its own while open, updating the list. Buying still takes a click.")
+NumberField("autoScanSeconds", "Seconds between auto-scans",
+  "Time from the end of one scan to the start of the next. At least 30.", "s", 30, 3600)
 
 Header("Merchants")
 Checkbox("sellJunk", "Sell junk automatically",
@@ -220,23 +228,18 @@ Checkbox("sellJunk", "Sell junk automatically",
 Checkbox("merchantBulkBuy", "Right-click to buy any amount",
   "Right-clicking a stackable item at a merchant asks how many to buy, beyond one stack.")
 Checkbox("vendorBagIcons", "Vendor and disenchant icons in bags",
-  "Bag items get a gold coin in the corner when they're better sold to a vendor than listed on the auction"
-  .. " house (and on junk), or the disenchant icon when their disenchant materials are worth the most. Uses"
-  .. " Auctionator's latest prices. Soulbound gear is only compared on a character who can disenchant.")
+  "A coin on bag items better sold to a vendor; the disenchant icon on ones worth disenchanting.")
 PercentField("vendorBagMargin", "Worth listing above vendor by",
-  "The coin shows unless the auction house, after its 5% cut, pays at least this much more than a vendor for"
-  .. " the item or its disenchant materials. A listing that doesn't sell loses its deposit, so a small gain"
-  .. " isn't worth it. 0% = whichever pays more.")
+  "The coin shows unless the auction house (after its 5% cut) pays this much more. 0% = whichever pays"
+  .. " more.")
 
 Header("Tooltips")
 Checkbox("disenchantTooltip", "Disenchant value",
   "Gear tooltips show what disenchanting it is worth, with each material, its chance and its price.")
 Checkbox("merchantPriceTooltip", "Merchant price",
-  "Items sold by merchants show what a merchant charges (Auctionator's Vendor line is what a merchant pays you),"
-  .. " and whether the auction house is cheaper.")
+  "Items merchants sell show what a merchant charges, and whether the auction house is cheaper.")
 Checkbox("sellRateTooltip", "Your sell rate",
-  "Item tooltips show how much of what you put up for auction sold, counted from the auction house's mail"
-  .. " (sold, expired; cancelled auctions don't count). The Crafting tab shows it in its Sold column.")
+  "How much of what you listed sold, from auction house mail. Also the Crafting tab's Sold column.")
 Checkbox("itemCounts", "Item counts on your characters",
   "Item tooltips show how many each character has in bags, bank and mail, as of their last login.")
 
@@ -244,9 +247,7 @@ Header("Professions")
 Checkbox("professionProfits", "Profit in the profession window",
   "Each recipe shows its profit (green) or loss (red); enchants show what their materials cost.")
 Checkbox("recipeTooltips", "Recipe profit before you learn it",
-  "Tooltips at the trainer and on recipe items (Pattern:, Plans:, Recipe: and so on) show what the craft"
-  .. " sells for, what its reagents cost and the profit. Open the profession window once so the addon"
-  .. " learns its recipes.")
+  "Trainer and recipe item tooltips show the craft's profit. Open the profession window once first.")
 Checkbox("altClickDisenchant", "Alt+click to disenchant",
   "Alt+click a bag item that can be disenchanted to disenchant it (needs Enchanting, not in combat).")
 
