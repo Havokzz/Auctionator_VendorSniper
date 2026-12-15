@@ -728,7 +728,8 @@ function UI.CreateGearTab(parent)
           .. " raise Pay up to, or loosen the filters (Upgrades only, Usable only, Suffix)."
           .. (why and #why > 0 and ("\n\nCrafts: " .. table.concat(why, " ")) or ""))
       else
-        emptyText:SetText("Click Scan to find leveling gear selling for about what a vendor pays for it (or that"
+        -- two lines, so a narrow window doesn't wrap it at an odd place
+        emptyText:SetText("Click Scan to find leveling gear selling for about what a vendor pays for it\n(or that"
           .. " you can craft for about that).")
       end
       emptyText:Show()
