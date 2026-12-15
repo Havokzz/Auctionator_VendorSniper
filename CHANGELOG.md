@@ -10,6 +10,7 @@
 - Mat Sniper: point at Last check to see the lowest price seen since you started sniping.
 - Options: shorter descriptions, so they no longer run into each other.
 - Gear tab: the empty-list message is two lines.
+- Fixed: your sell rate counted each sold auction twice, so it showed too high; past counts are corrected at login.
 
 ## 2.7.2
 
