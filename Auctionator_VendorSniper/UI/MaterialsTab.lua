@@ -448,6 +448,36 @@ function UI.CreateMaterialsTab(parent)
     row.result = UI.Text(row, "GameFontHighlightSmall")
     row.result:SetPoint("LEFT", 522, 0)
     row.result:SetPoint("RIGHT", row, "RIGHT", -34, 0)
+    -- point at Last check: the lowest price seen since Start sniping, beside the cheapest now and your max
+    row.resultHover = CreateFrame("Frame", nil, row)
+    row.resultHover:SetAllPoints(row.result)
+    row.resultHover:SetScript("OnEnter", function(self)
+      local item = row.entry
+      if not item then
+        return
+      end
+      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      GameTooltip:AddLine("Lowest price seen")
+      local low, now = Shop.GetLowest(item.itemID), Shop.GetResult(item.itemID)
+      if low then
+        GameTooltip:AddDoubleLine("Lowest since you started sniping", VS.FormatMoney(low.price), 1, 1, 1, 1, 1, 1)
+        GameTooltip:AddDoubleLine("Seen", ("%s (%s)"):format(UI.TimeAgo(time() - low.at), date("%H:%M", low.at)),
+          0.7, 0.7, 0.7, 0.7, 0.7, 0.7)
+      else
+        GameTooltip:AddLine("Nothing seen yet since you started sniping.", 0.7, 0.7, 0.7, true)
+      end
+      if now and now.cheapest then
+        GameTooltip:AddDoubleLine("Cheapest now", VS.FormatMoney(now.cheapest), 1, 1, 1, 1, 1, 1)
+      end
+      if item.maxPrice then
+        GameTooltip:AddDoubleLine("Your max", VS.FormatMoney(item.maxPrice), 1, 0.82, 0, 1, 1, 1)
+      end
+      if low and item.maxPrice and low.price > item.maxPrice then
+        GameTooltip:AddLine("It never came down to your max this run.", 0.7, 0.7, 0.7, true)
+      end
+      GameTooltip:Show()
+    end)
+    row.resultHover:SetScript("OnLeave", GameTooltip_Hide)
 
     row.remove = UI.Button(row, "x", 24, 20)
     row.remove:SetPoint("RIGHT", -4, 0)

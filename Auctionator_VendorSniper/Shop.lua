@@ -149,6 +149,15 @@ local requotes = 0
 local autoQuoting = false -- the current quote was asked for without a press
 local moneyBefore
 local results = {}    -- itemID -> what the last search found: { units, cost, cheapest, at } or { none = true }
+local lowest = {}     -- itemID -> the lowest cheapest price seen since sniping started: { price, at }
+
+-- Keeps the lowest price a search has seen for an item since Start sniping (shown when you point at Last
+-- check), so a dip you couldn't buy (above your max, or taken first) still shows afterwards.
+local function NoteLowest(itemID, cheapest)
+  if cheapest and cheapest > 0 and (not lowest[itemID] or cheapest < lowest[itemID].price) then
+    lowest[itemID] = { price = math.floor(cheapest), at = time() }
+  end
+end
 local bought = 0      -- units bought this session
 local sessionSpent, sessionWorth, sessionValuedPaid = 0, 0, 0
 local AH_CUT = 0.95 -- the rough profit: the mats sold at market on the auction house, which keeps 5%
@@ -302,6 +311,10 @@ function Shop.GetSniped(itemID)
   if total and total.units > 0 then
     return total.units, total.spent
   end
+end
+
+function Shop.GetLowest(itemID)
+  return lowest[itemID]
 end
 
 function Shop.GetResult(itemID)
@@ -545,6 +558,7 @@ local function ReadCommodity(entry)
     RecordUsual(itemID, cheapest)
   end
   results[itemID] = { units = quantity, cost = cost, cheapest = cheapest, at = time() }
+  NoteLowest(itemID, cheapest)
   if quantity > 0 and quantity < MinUnits(entry) then
     Log("results item %d: %d under the price, fewer than Min units (%d): waiting", itemID, quantity, MinUnits(entry))
     return nil
@@ -664,6 +678,7 @@ local function ReadItems(entry, itemKey)
     RecordUsual(entry.itemID, math.floor(cheapest))
   end
   results[entry.itemID] = { units = quantity, cost = cost, cheapest = cheapest and math.floor(cheapest), at = time() }
+  NoteLowest(entry.itemID, cheapest)
   if #kept > 0 and quantity < MinUnits(entry) then
     Log("results item %d: %d under the price, fewer than Min units (%d): waiting", entry.itemID, quantity,
       MinUnits(entry))
@@ -901,6 +916,7 @@ local function PressStep()
       return
     end
     wipe(queue)
+    wipe(lowest) -- a new run: the lowest prices start over
     rounds = 0
     local wanted = Shop.GetStats()
     -- say what's happening: the button stays on "Sniping..." until something is cheap enough, which can
