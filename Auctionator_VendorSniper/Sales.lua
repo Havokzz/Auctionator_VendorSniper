@@ -10,10 +10,12 @@ local _, VS = ...
 -- market is the realm and faction, as Auctionator keeps its prices. Cancelled units count neither way:
 -- auctions are mostly cancelled to post them again cheaper.
 --
--- A mail is told apart from the ones already counted by its subject, its gold and when it runs out (now +
--- the days it has left, which stays the same each time it's read):
---   VendorSniperDB.salesSeen[market][subject .. "|" .. money] = { expiry, ... }
--- Several identical mails each match one remembered expiry, so two equal sales in a row both count.
+-- A mail is told apart from the ones already counted by its subject and when it runs out (now + the days it
+-- has left, which stays the same each time it's read):
+--   VendorSniperDB.salesSeen[market][subject] = { expiry, ... }
+-- Several identical mails each match one remembered expiry, so two equal sales in a row both count. (Its gold
+-- isn't part of it: a sold mail reads 0 gold once the gold is taken, and was counted a second time. Mails
+-- remembered that way, before Dec 2026, are merged once at login; see MergeSeen.)
 
 VS.Sales = {}
 local Sales = VS.Sales
@@ -116,14 +118,14 @@ local function ReadInbox()
   local sales, seen = Store("sales", true), Store("salesSeen", true)
   local matched, now, counted = {}, time(), 0
   for index = 1, count do
-    local _, _, _, subject, money, _, daysLeft, _, _, _, _, canReply = GetInboxHeaderInfo(index)
+    local _, _, _, subject, _, _, daysLeft, _, _, _, _, canReply = GetInboxHeaderInfo(index)
     local kind, name, units
     if type(subject) == "string" and not canReply and daysLeft then
       kind, name, units = ReadSubject(subject)
     end
     if kind then
       local expiry = now + daysLeft * 86400
-      if not AlreadyCounted(seen, subject .. "|" .. (money or 0), expiry, matched) then
+      if not AlreadyCounted(seen, subject, expiry, matched) then
         local entry = sales[name] or { s = 0, e = 0, c = 0 }
         entry[kind] = entry[kind] + units
         entry.t = now
@@ -168,9 +170,74 @@ function Sales.Rate(item)
   return ended >= MIN_UNITS and sold / ended or nil, sold, ended
 end
 
+-- Once, for mails remembered with their gold ("subject|money"): one list per subject. A sold mail remembered
+-- both with its gold and with 0 gold at the same expiry (within SAME_MAIL_SECONDS) is the same mail counted
+-- twice: its units come off the item's sold count. Two mails under the same key are two mails, as before.
+local function MergeSeen()
+  if VendorSniperDB.salesSeenMerged then
+    return
+  end
+  local soldBefore = KINDS[1].before
+  for market, seen in pairs(VendorSniperDB.salesSeen or {}) do
+    local bySubject = {}
+    for key, list in pairs(seen) do
+      local subject, money = key:match("^(.*)|(%d+)$")
+      if subject then
+        local group = bySubject[subject] or { gold = {}, zero = {} }
+        bySubject[subject] = group
+        for _, expiry in ipairs(list) do
+          table.insert(tonumber(money) > 0 and group.gold or group.zero, expiry)
+        end
+        seen[key] = nil
+      end
+    end
+    local sales = VendorSniperDB.sales and VendorSniperDB.sales[market]
+    for subject, group in pairs(bySubject) do
+      local merged, used = {}, {}
+      for _, expiry in ipairs(group.gold) do
+        merged[#merged + 1] = expiry
+      end
+      local kind, name, units = ReadSubject(subject)
+      for _, expiry in ipairs(group.zero) do
+        local twin
+        if kind == "s" and soldBefore then
+          for i, other in ipairs(group.gold) do
+            if not used[i] and math.abs(other - expiry) <= SAME_MAIL_SECONDS then
+              twin = i
+              break
+            end
+          end
+        end
+        if twin then
+          used[twin] = true -- the same sale counted twice
+          local entry = sales and sales[name]
+          if entry then
+            entry.s = math.max(0, entry.s - units)
+          end
+        else
+          merged[#merged + 1] = expiry
+        end
+      end
+      seen[subject] = merged
+    end
+  end
+  VendorSniperDB.salesSeenMerged = true
+end
+Sales.MergeSeen = MergeSeen -- for the offline test
+
 local events = CreateFrame("Frame")
 events:RegisterEvent("MAIL_INBOX_UPDATE")
-events:SetScript("OnEvent", function()
+events:RegisterEvent("PLAYER_LOGIN")
+events:SetScript("OnEvent", function(_, event)
+  if event == "PLAYER_LOGIN" then
+    if VendorSniperDB then
+      local ok, err = pcall(MergeSeen)
+      if not ok then
+        VS.Debug("sell rate: merging the remembered mails failed: %s", tostring(err))
+      end
+    end
+    return
+  end
   if VendorSniperDB then
     local ok, err = pcall(ReadInbox)
     if not ok then
