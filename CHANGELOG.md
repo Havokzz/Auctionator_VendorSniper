@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Vendor Deals: a Deals dropdown (also in Options) replaces the Include disenchant value checkbox: Vendor only, Disenchant only or Both. Disenchant only lists gear at its disenchant value even when a vendor pays more; deals over Max risk are dropped. /vsnipe deals sets it.
+- Vendor Deals: Min profit and Max risk are underlined, and their edit boxes have short labels so nothing is covered when you click them.
 
 ## 2.7.2
 

@@ -402,11 +402,11 @@ function UI.CreateDealsTab(parent)
   end)
 
   -- minimum profit per item: type an amount (50c, 1s50c, 2g)
-  local minProfitText = UI.Text(panel, "GameFontDisableSmall", "RIGHT")
+  local minProfitText = UI.Text(panel, "GameFontHighlightSmall", "RIGHT")
   minProfitText:SetPoint("TOPRIGHT", -8, -36)
   UI.ClickToEdit(panel, minProfitText, {
-    font = "GameFontDisableSmall", hoverFont = "GameFontHighlightSmall", side = "RIGHT", boxWidth = 90,
-    label = "Min profit per item (e.g. 50c, 1s50c):",
+    font = "GameFontHighlightSmall", hoverFont = "GameFontNormalSmall", side = "RIGHT", boxWidth = 90,
+    label = "Min profit:", -- short, so the box opens where the text was and covers nothing else
     current = function()
       return VS.MoneyInputText(VS.GetSetting("minItemProfit"))
     end,
@@ -424,6 +424,7 @@ function UI.CreateDealsTab(parent)
       GameTooltip:AddLine("Minimum profit per item")
       GameTooltip:AddLine("Click to change it. Deals earning less per item than this aren't listed or bought.",
         1, 1, 1, true)
+      GameTooltip:AddLine("Type an amount such as 50c, 1s50c or 2g, then press Enter.", 0.8, 0.8, 0.8, true)
       GameTooltip:AddLine("Max spend per session: /vsnipe maxspend, or in the options. Buying stops after"
         .. " spending this much until you log out or reload.", 0.6, 0.8, 1, true)
     end,
@@ -434,7 +435,7 @@ function UI.CreateDealsTab(parent)
   maxRiskText:SetPoint("LEFT", sortDropdown, "RIGHT", 16, 0)
   local maxRisk = UI.ClickToEdit(panel, maxRiskText, {
     font = "GameFontHighlightSmall", hoverFont = "GameFontNormalSmall", side = "LEFT", boxWidth = 40,
-    label = "Max risk % (100 = off):",
+    label = "Max risk %:",
     current = function()
       return tostring(VS.GetSetting("maxDisenchantRisk"))
     end,
@@ -452,7 +453,9 @@ function UI.CreateDealsTab(parent)
     tooltip = function()
       GameTooltip:AddLine("Max disenchant risk")
       GameTooltip:AddLine("Click to change it. Disenchant deals more likely than this to lose money on one item"
-        .. " (the Risk column) aren't listed or bought. 100% = off.", 1, 1, 1, true)
+        .. " (the Risk column) aren't listed or bought.", 1, 1, 1, true)
+      GameTooltip:AddLine("Type a percentage such as 30 or 50%, then press Enter. 100 or off turns it off.",
+        0.8, 0.8, 0.8, true)
       GameTooltip:AddLine("Most gear gives dust most of the time, and the rarer essences and shards make up the"
         .. " average, so a deal that profits on average can still lose on most single items.", 0.8, 0.8, 0.8, true)
       if VS.GetSetting("dealSource") == "vendor" then

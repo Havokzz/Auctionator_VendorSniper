@@ -139,7 +139,8 @@ end
 -- A text that turns into an edit box when clicked: type a value, Enter saves it, Escape cancels.
 -- opts: font and hoverFont of the text, side ("LEFT" or "RIGHT": where the box lines up with the text),
 -- label (beside the box), boxWidth, current() = the box's starting text, save(text) = true when it was
--- saved (false keeps the box open), tooltip(), called to fill the GameTooltip.
+-- saved (false keeps the box open), tooltip(), called to fill the GameTooltip. The text gets an underline
+-- (gold under the mouse) so it reads as something to click.
 function UI.ClickToEdit(panel, text, opts)
   local edit = CreateFrame("EditBox", nil, panel, "InputBoxTemplate")
   edit:SetSize(opts.boxWidth, 20)
@@ -158,6 +159,11 @@ function UI.ClickToEdit(panel, text, opts)
   end
   local button = CreateFrame("Button", nil, panel)
   button:SetAllPoints(text)
+  local underline = button:CreateTexture(nil, "OVERLAY")
+  underline:SetColorTexture(1, 1, 1, 0.35)
+  underline:SetHeight(1)
+  underline:SetPoint("BOTTOMLEFT", text, "BOTTOMLEFT", 0, -1)
+  underline:SetPoint("BOTTOMRIGHT", text, "BOTTOMRIGHT", 0, -1)
   local control = { editing = false }
   local function StopEditing()
     control.editing = false
@@ -165,6 +171,7 @@ function UI.ClickToEdit(panel, text, opts)
     edit:Hide()
     label:Hide()
     text:Show()
+    underline:Show()
   end
   edit:SetScript("OnEnterPressed", function(self)
     if opts.save(self:GetText()) then
@@ -178,6 +185,7 @@ function UI.ClickToEdit(panel, text, opts)
   button:SetScript("OnClick", function()
     control.editing = true
     text:Hide()
+    underline:Hide()
     label:Show()
     edit:SetText(opts.current())
     edit:Show()
@@ -186,12 +194,14 @@ function UI.ClickToEdit(panel, text, opts)
   end)
   button:SetScript("OnEnter", function(self)
     text:SetFontObject(opts.hoverFont)
+    underline:SetColorTexture(1, 0.82, 0, 0.9)
     GameTooltip:SetOwner(self, opts.side == "RIGHT" and "ANCHOR_BOTTOMLEFT" or "ANCHOR_BOTTOMRIGHT")
     opts.tooltip()
     GameTooltip:Show()
   end)
   button:SetScript("OnLeave", function()
     text:SetFontObject(opts.font)
+    underline:SetColorTexture(1, 1, 1, 0.35)
     GameTooltip:Hide()
   end)
   return control
