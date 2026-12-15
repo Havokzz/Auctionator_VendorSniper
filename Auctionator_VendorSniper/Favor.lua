@@ -85,7 +85,8 @@ function Favor.GetRows()
     local itemID, name, tier, kind, list = crate[1], crate[2], crate[3], crate[4], crate[5]
     local row = {
       itemID = itemID, name = name, tier = tier, level = LEVELS[tier], favor = kind[tier],
-      expected = tier == "artisan" and kind == GATHERED, crate = VS.Prices.Auction(itemID), age = VS.Prices.AgeDays(itemID), fills = {},
+      expected = tier == "artisan" and kind == GATHERED, crate = VS.Prices.Auction(itemID),
+      age = VS.Prices.AgeDays(itemID), fills = {},
     }
     -- checked just now (a click checks before it searches): the real listings beat Auctionator's lowest price
     local liveCrate = VS.Listings.Fresh(itemID)

@@ -700,9 +700,11 @@ events:SetScript("OnEvent", function(_, event, ...)
     end
   elseif event == "AUCTION_HOUSE_CLOSED" then
     if state == Scan.SCANNING then
-      Stop("scan stopped: the auction house was closed before every page arrived. Scan again any time - there's no cooldown.")
+      Stop("scan stopped: the auction house was closed before every page arrived. Scan again any time - there's"
+        .. " no cooldown.")
     elseif state ~= Scan.IDLE then
-      VS.Print("the auction house closed, but the results were already in - the deals will be ready next time you open it.")
+      VS.Print("the auction house closed, but the results were already in - the deals will be ready next time you"
+        .. " open it.")
     end
   end
 end)

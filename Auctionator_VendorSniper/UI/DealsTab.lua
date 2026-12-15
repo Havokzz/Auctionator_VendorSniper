@@ -137,7 +137,8 @@ local function BuildRow(row)
       GameTooltip:AddLine(("One click buys %d for a total profit of %s."):format(self.deal.buyUnits or 0,
         VS.FormatMoney(self.deal.totalProfit)), 1, 1, 1)
     else
-      GameTooltip:AddLine("The total profit shows once the item has been checked (when it's next to buy).", 0.7, 0.7, 0.7)
+      GameTooltip:AddLine("The total profit shows once the item has been checked (when it's next to buy).",
+        0.7, 0.7, 0.7)
     end
     if self.deal.outcomes then
       AddRiskLines(self.deal)
@@ -169,7 +170,8 @@ local function InitRow(row, deal)
   row.risk:SetText(deal.risk and RiskText(deal.risk) or (GREY .. "-|r"))
   -- known once the item has been checked: what one click buys
   if deal.totalProfit then
-    row.totalProfit:SetText(("|cff40ff40%s|r |cff808080(%d)|r"):format(VS.FormatMoney(deal.totalProfit), deal.buyUnits or 0))
+    row.totalProfit:SetText(("|cff40ff40%s|r |cff808080(%d)|r"):format(VS.FormatMoney(deal.totalProfit),
+      deal.buyUnits or 0))
   else
     row.totalProfit:SetText("|cff808080?|r")
   end
@@ -235,7 +237,8 @@ local function BuyButtonState()
     local auction = offer.auctions[1]
     local count = auction.quantity > 1 and (auction.quantity .. "x ") or ""
     local risk = auction.risk and (", " .. Percent(auction.risk) .. " risk") or ""
-    return ("Buy %s%s for %s  (+%s%s)"):format(count, name, VS.FormatMoney(auction.price), VS.FormatMoney(auction.profit),
+    return ("Buy %s%s for %s  (+%s%s)"):format(count, name, VS.FormatMoney(auction.price),
+      VS.FormatMoney(auction.profit),
       risk), true
   elseif state == Buy.READY then
     return ("Buy %dx %s for %s  (+%s)"):format(offer.quantity, name, VS.FormatMoney(offer.price),
@@ -243,7 +246,8 @@ local function BuyButtonState()
   elseif state == Buy.QUOTING then
     return "Getting the server's price...", false
   elseif state == Buy.CONFIRM then
-    return ("Confirm %dx for %s  (+%s)"):format(offer.quantity, VS.FormatMoney(quote), VS.FormatMoney(offer.value - quote)), true
+    return ("Confirm %dx for %s  (+%s)"):format(offer.quantity, VS.FormatMoney(quote),
+      VS.FormatMoney(offer.value - quote)), true
   elseif state == Buy.PURCHASING then
     return "Buying...", false
   end
@@ -553,7 +557,8 @@ function UI.CreateDealsTab(parent)
       if Scan.IsBusy() then
         emptyText:SetText("Scanning - the deals will appear here when the scan is done.")
       elseif VS.dealsScannedAt then
-        emptyText:SetText(VS.GetSetting("includeDisenchant") and "No auctions below vendor or disenchant value right now."
+        emptyText:SetText(VS.GetSetting("includeDisenchant")
+          and "No auctions below vendor or disenchant value right now."
           or "No auctions below vendor price right now.")
       else
         emptyText:SetText("Click Scan to find auctions selling below vendor price.")

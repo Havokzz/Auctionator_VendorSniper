@@ -2,7 +2,8 @@ local _, VS = ...
 
 -- Buying more than one stack from a merchant. The game sells at most one stack per purchase (its own
 -- Shift+click box stops at a stack), so right-clicking a stackable merchant item opens a box where any
--- amount can be typed (instead of the game's right-click, which buys one). It's bought in as many purchases as needed, one stack each, a moment apart.
+-- amount can be typed (instead of the game's right-click, which buys one). It's bought in as many purchases as
+-- needed, one stack each, a moment apart.
 --
 -- The amount is capped by what you can afford, the room in your bags (free slots that can hold the item,
 -- plus space left on stacks you already have), and the merchant's stock for limited items. Items that
