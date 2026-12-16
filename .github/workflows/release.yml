@@ -23,11 +23,13 @@ jobs:
           fetch-depth: 0 # the packager looks back through history for the previous tag
 
       # Release notes = this version's section of CHANGELOG.md ("## 1.0.1" for tag v1.0.1), not the whole file.
+      # The section starts with its version heading, so the notes say which version they're for.
       # Falls back to the whole file if there's no section for this version.
       - name: Release notes for this version
         run: |
           version="${GITHUB_REF_NAME#v}"
-          awk -v heading="## $version" '$0 == heading { found = 1; next } /^## / { if (found) exit } found'             CHANGELOG.md > RELEASE_NOTES.md
+          awk -v heading="## $version" '$0 == heading { found = 1; print; next } /^## / { if (found) exit } found' \
+            CHANGELOG.md > RELEASE_NOTES.md
           if ! grep -q '[^[:space:]]' RELEASE_NOTES.md; then cp CHANGELOG.md RELEASE_NOTES.md; fi
           cat RELEASE_NOTES.md
 
