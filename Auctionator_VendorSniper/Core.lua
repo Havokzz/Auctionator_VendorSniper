@@ -173,6 +173,10 @@ end
 -- Settings & slash command -----------------------------------------------------------------------
 
 function VS.GetSetting(key)
+  if not VendorSniperDB then
+    -- saved settings load after the files run, but the options' dropdown asks for its value while being created
+    return DEFAULTS[key]
+  end
   return VendorSniperDB[key]
 end
 
