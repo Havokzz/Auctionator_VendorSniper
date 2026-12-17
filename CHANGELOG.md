@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.8.2
 
 - Tooltips: the merchant price says which merchant charges it, and where.
 - Fixed: merchant prices your characters saw were forgotten at every login, so tooltips and crafting costs fell back to the undiscounted price.
