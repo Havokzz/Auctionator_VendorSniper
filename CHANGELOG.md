@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: with Deals on Disenchant only, scans hit a Lua error on items that can't be disenchanted (thanks n00broob).
+
 ## 2.8.2
 
 - Tooltips: the merchant price says which merchant charges it, and where.

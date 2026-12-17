@@ -384,7 +384,9 @@ local function CheckItem(scan, itemID, minProfit)
   -- every possible disenchant result: gives the risk of a loss. Above the "Max disenchant risk" option, the
   -- item counts at its vendor price instead, or is dropped when only disenchant deals are wanted.
   local outcomes
-  if via == "disenchant" then
+  -- (with Deals on Disenchant only, an item that can't be disenchanted comes as "disenchant" worth 0 and no
+  -- materials: nothing to work out, and it drops out below)
+  if via == "disenchant" and materials then
     outcomes = VS.Disenchant.GetOutcomes(materials, scan.priceOf)
     if outcomes and VS.Disenchant.TooRisky(outcomes, item.price) then
       if VS.GetSetting("dealSource") == "disenchant" then
