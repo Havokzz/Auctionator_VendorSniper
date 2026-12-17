@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.8.1
+
+- Fixed: a Lua error at login from the Deals dropdown in Options (thanks Jassade).
+
 ## 2.8.0
 
 - Vendor Deals: a Deals dropdown (also in Options) replaces the Include disenchant value checkbox: Vendor only, Disenchant only or Both. Disenchant only lists gear at its disenchant value even when a vendor pays more; deals over Max risk are dropped. /vsnipe deals sets it.
