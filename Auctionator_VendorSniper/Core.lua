@@ -325,7 +325,14 @@ loader:SetScript("OnEvent", function(self, _, name)
     end
   end
   VendorSniperDB.minProfit, VendorSniperDB.lastOwnScan = nil, nil -- replaced in 0.2.0
-  VendorSniperDB.auctionPrices, VendorSniperDB.vendorPrices = nil, nil -- briefly saved by 0.4.0, Auctionator has them
+  VendorSniperDB.auctionPrices = nil -- briefly saved by 0.4.0, Auctionator has them
+  -- vendorPrices was also 0.4.0's (one price per item); since 2.2.0 it's each character's merchant prices
+  -- (Prices.lua), so only 0.4.0's entries go
+  for itemID, prices in pairs(VendorSniperDB.vendorPrices or {}) do
+    if type(prices) ~= "table" then
+      VendorSniperDB.vendorPrices[itemID] = nil
+    end
+  end
   VendorSniperDB.log = nil -- a troubleshooting log saved by test builds before 1.0.2
   VendorSniperDB.lastScanCount = nil -- items in the last scan, replaced by lastScanResults after 1.0.2
   if not VS.HasAuctionator() then

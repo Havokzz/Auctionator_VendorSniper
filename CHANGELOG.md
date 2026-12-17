@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Tooltips: the merchant price says which merchant charges it, and where.
+- Fixed: merchant prices your characters saw were forgotten at every login, so tooltips and crafting costs fell back to the undiscounted price.
+
 ## 2.8.1
 
 - Fixed: a Lua error at login from the Deals dropdown in Options (thanks Jassade).

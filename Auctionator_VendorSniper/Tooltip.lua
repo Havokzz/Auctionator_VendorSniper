@@ -94,16 +94,18 @@ local function AddMerchantPriceLine(tooltip, link)
   end
   local whose = who and several and (" (%s)"):format(VS.Prices.CharacterName(who)) or ""
   local auction = VS.Prices.Auction(itemID)
-  if auction and auction < merchant then
-    tooltip:AddDoubleLine("Merchant price" .. whose,
-      WHITE_FONT_COLOR:WrapTextInColorCode(GetMoneyString(merchant, true)), LABEL_COLOR.r, LABEL_COLOR.g,
-      LABEL_COLOR.b)
+  local cheaperThere = auction and auction < merchant
+  tooltip:AddDoubleLine("Merchant price" .. (cheaperThere and "" or " (cheapest)") .. whose,
+    WHITE_FONT_COLOR:WrapTextInColorCode(GetMoneyString(merchant, true)), LABEL_COLOR.r, LABEL_COLOR.g,
+    LABEL_COLOR.b)
+  -- which merchant, and where (wrapped, so a long name doesn't widen the tooltip)
+  local where = VS.Prices.VendorWhere(itemID, who)
+  if where then
+    tooltip:AddLine("   " .. where, DETAIL.r, DETAIL.g, DETAIL.b, true)
+  end
+  if cheaperThere then
     tooltip:AddDoubleLine("   Cheaper on the auction house", GetMoneyString(auction, true),
       DETAIL.r, DETAIL.g, DETAIL.b, DETAIL.r, DETAIL.g, DETAIL.b)
-  else
-    tooltip:AddDoubleLine("Merchant price (cheapest)" .. whose,
-      WHITE_FONT_COLOR:WrapTextInColorCode(GetMoneyString(merchant, true)), LABEL_COLOR.r, LABEL_COLOR.g,
-      LABEL_COLOR.b)
   end
 end
 

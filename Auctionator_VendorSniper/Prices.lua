@@ -70,11 +70,17 @@ end
 -- Merchant prices per character. A merchant charges each character differently (reputation discounts), and
 -- Auctionator keeps one vendor price per item, from whichever character saw it last. So every character
 -- records what merchants charge it: VendorSniperDB.vendorPrices[itemID]["Name-Realm"] = copper per unit
--- (gold-priced items only), updated whenever a merchant window is open.
+-- (gold-priced items only), updated whenever a merchant window is open, and which merchant and where:
+-- VendorSniperDB.vendorWhere[itemID]["Name-Realm"] = "Merchant, Zone". A character keeps its cheapest
+-- merchant's price: another merchant's replaces it only when cheaper; the same merchant's always does (a
+-- price that changed).
 local function RecordMerchant()
   local key = VS.Recipes.CharacterKey()
   VendorSniperDB.vendorPrices = VendorSniperDB.vendorPrices or {}
-  local prices = VendorSniperDB.vendorPrices
+  VendorSniperDB.vendorWhere = VendorSniperDB.vendorWhere or {}
+  local prices, wheres = VendorSniperDB.vendorPrices, VendorSniperDB.vendorWhere
+  local merchant, zone = UnitName("npc"), GetRealZoneText()
+  local here = merchant and ((zone and zone ~= "") and (merchant .. ", " .. zone) or merchant) or nil
   for index = 1, GetMerchantNumItems() do
     local itemID = GetMerchantItemID(index)
     local price, stack, extended
@@ -86,8 +92,15 @@ local function RecordMerchant()
       _, _, price, stack, _, _, _, extended = GetMerchantItemInfo(index)
     end
     if itemID and price and price > 0 and not extended then
+      local each = math.floor(price / math.max(1, stack or 1) + 0.5)
       prices[itemID] = prices[itemID] or {}
-      prices[itemID][key] = math.floor(price / math.max(1, stack or 1) + 0.5)
+      local old = prices[itemID][key]
+      local oldWhere = wheres[itemID] and wheres[itemID][key]
+      if not old or each <= old or (here and oldWhere == here) then
+        prices[itemID][key] = each
+        wheres[itemID] = wheres[itemID] or {}
+        wheres[itemID][key] = here
+      end
     end
   end
 end
@@ -118,6 +131,13 @@ function Prices.VendorBuy(itemID)
     end
   end
   return CallAPI("GetVendorPriceByItemID", itemID)
+end
+
+-- Which merchant charges a character ("Name-Realm") its price for the item, and where: "Merchant, Zone", or
+-- nil (not recorded: prices saved by older versions, or Auctionator's).
+function Prices.VendorWhere(itemID, key)
+  local wheres = VendorSniperDB and VendorSniperDB.vendorWhere and VendorSniperDB.vendorWhere[itemID]
+  return key and wheres and wheres[key] or nil
 end
 
 -- The character name of a "Name-Realm" key, for display.
