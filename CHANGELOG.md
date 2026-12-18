@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.8.3
 
 - Fixed: with Deals on Disenchant only, scans hit a Lua error on items that can't be disenchanted (thanks n00broob).
 
