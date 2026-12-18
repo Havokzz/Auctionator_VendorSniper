@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Professions window: your sell rate under a recipe's reagents (with To Craft and Profit if Auctionator's are off).
+
 ## 2.8.3
 
 - Fixed: with Deals on Disenchant only, scans hit a Lua error on items that can't be disenchanted (thanks n00broob).

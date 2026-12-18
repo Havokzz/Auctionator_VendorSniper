@@ -239,7 +239,7 @@ Checkbox("disenchantTooltip", "Disenchant value",
 Checkbox("merchantPriceTooltip", "Merchant price",
   "Items merchants sell show what a merchant charges, and whether the auction house is cheaper.")
 Checkbox("sellRateTooltip", "Your sell rate",
-  "How much of what you listed sold, from auction house mail. Also the Crafting tab's Sold column.")
+  "How much of what you listed sold, from auction house mail: in tooltips and under a recipe's reagents.")
 Checkbox("itemCounts", "Item counts on your characters",
   "Item tooltips show how many each character has in bags, bank and mail, as of their last login.")
 

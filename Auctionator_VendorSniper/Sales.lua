@@ -170,6 +170,21 @@ function Sales.Rate(item)
   return ended >= MIN_UNITS and sold / ended or nil, sold, ended
 end
 
+-- The sell rate as shown in item tooltips and the Professions window: "64% (16 of 25 sold)", the rate
+-- coloured (green from 60%, yellow from 30%, red below), or "2 of 3 sold" while too few have ended to call it a
+-- rate. nil when nothing of it has sold or expired yet.
+function Sales.RateText(item)
+  local rate, sold, ended = Sales.Rate(item)
+  if not sold or ended == 0 then -- nothing yet, or only cancelled
+    return nil
+  end
+  if not rate then
+    return ("%d of %d sold"):format(sold, ended)
+  end
+  local color = rate >= 0.6 and GREEN_FONT_COLOR or rate >= 0.3 and YELLOW_FONT_COLOR or RED_FONT_COLOR
+  return color:WrapTextInColorCode(("%d%%"):format(rate * 100 + 0.5)) .. (" (%d of %d sold)"):format(sold, ended)
+end
+
 -- Once, for mails remembered with their gold ("subject|money"): one list per subject. A sold mail remembered
 -- both with its gold and with 0 gold at the same expiry (within SAME_MAIL_SECONDS) is the same mail counted
 -- twice: its units come off the item's sold count. Two mails under the same key are two mails, as before.
