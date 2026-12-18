@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Professions window: your sell rate under a recipe's reagents (with To Craft and Profit if Auctionator's are off).
+- Prices you see in Auctionator's Selling tab, or set by posting, now update Profiteer's tabs straight away.
 
 ## 2.8.3
 
