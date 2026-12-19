@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: the Crafting tab kept professions your character had dropped; they're now forgotten at login, and `/vsnipe forgetprofessions` clears them by hand.
+
 ## 2.9.0
 
 - Professions window: your sell rate under a recipe's reagents (with To Craft and Profit if Auctionator's are off).

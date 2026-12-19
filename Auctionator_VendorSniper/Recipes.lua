@@ -3,8 +3,10 @@ local _, VS = ...
 -- Learns the recipes of each profession when its window is opened. Forever uses the retail profession API
 -- (C_TradeSkillUI), which only has recipe data while the window is open, so what was seen is saved per
 -- character: VendorSniperDB.characters["Name-Realm"].professions[professionName] =
---   { updated = time(), recipes = { [recipeID] = { name, icon, output, made, reagents = { {itemID, quantity} } } } }
--- Recipes without an item to sell (most enchants) are left out.
+--   { updated = time(), professionID, recipes = { [recipeID] = { name, icon, output, made, reagents = { {itemID,
+--   quantity} } } } }
+-- Recipes without an item to sell (most enchants) are left out. Professions the character no longer has are
+-- forgotten at login and when its skills change (see "Dropped professions" below).
 -- Recipes not learned yet are saved apart, in .unlearned[professionName] = { updated, recipes } (enchants
 -- included, with output nil), for the recipe profit in trainer and recipe item tooltips. The Crafting tab
 -- and the profession window only use learned ones.
@@ -168,7 +170,8 @@ local function Capture()
   end
   local data = CharacterData(true)
   data.unlearned = data.unlearned or {}
-  data.unlearned[professionName] = { updated = time(), recipes = unlearned }
+  local professionID = profession.professionID
+  data.unlearned[professionName] = { updated = time(), professionID = professionID, recipes = unlearned }
   VS.Debug("recipes: %s, %d not learned yet", professionName, unlearnedCount)
   if count == 0 then
     return -- nothing with an item to sell is learned (Enchanting); keep the Crafting tab as it was
@@ -178,7 +181,7 @@ local function Capture()
   for _ in pairs(previous and previous.recipes or {}) do
     previousCount = previousCount + 1
   end
-  data.professions[professionName] = { updated = time(), recipes = recipes }
+  data.professions[professionName] = { updated = time(), professionID = professionID, recipes = recipes }
   VS.Debug("recipes: %s, %d with an item to sell", professionName, count)
   if count ~= previousCount then
     VS.Print("learned %d %s recipes for the Crafting tab.", count, professionName)
@@ -207,3 +210,195 @@ for _, event in ipairs({ "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "TRADE_S
   VS.SafeRegister(events, event)
 end
 events:SetScript("OnEvent", CaptureSoon)
+
+-- Dropped professions ------------------------------------------------------------------------------------------
+-- Capture only adds professions, so one the character unlearned stayed in the Crafting tab for good (reinstalling
+-- doesn't help: it's in the saved variables). At login and when the character's skills change, a saved profession
+-- the game no longer lists for this character is forgotten, but only on firm ground: the game's list must be there
+-- and name at least one profession, and any sign elsewhere that the character still has it keeps it. Secondary
+-- professions (First Aid, Cooking, Fishing) are never forgotten this way: on Forever GetProfessions returns 7
+-- places but leaves theirs empty even when the character has them. /vsnipe forgetprofessions clears all by hand.
+
+-- secondary professions: skill line -> the spell their apprentice rank teaches (named like the profession)
+local SECONDARY = { [129] = 3273, [185] = 2550, [356] = 7620 } -- First Aid, Cooking, Fishing
+local ENGLISH_SECONDARY = { ["first aid"] = true, cooking = true, fishing = true }
+
+local function Pack(...)
+  return { n = select("#", ...), ... }
+end
+
+-- A skills list row of a skill the character has.
+local function Learned(row)
+  return type(row) == "table" and not row.isHeader and ((tonumber(row.rank) or 0) > 0
+    or (tonumber(row.maxRank) or 0) > 0)
+end
+
+-- What the game says of this character's professions: { names = { [lowercased name] = true }, skillLines = {} },
+-- or nil when it can't say (no API, nothing listed yet, or a profession without its name).
+local function GameProfessions()
+  if type(GetProfessions) ~= "function" or type(GetProfessionInfo) ~= "function" then
+    return nil
+  end
+  local packed = Pack(pcall(GetProfessions))
+  if not packed[1] then
+    return nil
+  end
+  local game, count = { names = {}, skillLines = {} }, 0
+  for i = 2, packed.n do
+    if packed[i] then
+      local ok, name, _, _, _, _, _, skillLine = pcall(GetProfessionInfo, packed[i])
+      if not ok or type(name) ~= "string" or name == "" then
+        return nil
+      end
+      game.names[name:lower()] = true
+      if skillLine then
+        game.skillLines[skillLine] = true
+      end
+      count = count + 1
+    end
+  end
+  if count == 0 then
+    return nil
+  end
+  -- the skills list (where the client has one) can only add: a profession seen there is still the character's
+  local S = C_SkillInfo
+  if type(S) == "table" and type(S.GetNumSkillLines) == "function" and type(S.GetSkillLineInfo) == "function" then
+    local ok, lines = pcall(S.GetNumSkillLines)
+    for i = 1, ok and tonumber(lines) or 0 do
+      local okRow, row = pcall(S.GetSkillLineInfo, i)
+      if okRow and Learned(row) then
+        if type(row.name) == "string" then
+          game.names[row.name:lower()] = true
+        end
+        if row.skillID then
+          game.skillLines[row.skillID] = true
+        end
+      end
+    end
+  elseif type(GetNumSkillLines) == "function" and type(GetSkillLineInfo) == "function" then
+    local ok, lines = pcall(GetNumSkillLines)
+    for i = 1, ok and tonumber(lines) or 0 do
+      local okRow, name, isHeader, _, rank = pcall(GetSkillLineInfo, i)
+      if okRow and type(name) == "string" and not isHeader and (tonumber(rank) or 0) > 0 then
+        game.names[name:lower()] = true
+      end
+    end
+  end
+  return game
+end
+
+local function SpellName(spellID)
+  local ok, name = pcall(C_Spell and C_Spell.GetSpellName, spellID)
+  if ok and type(name) == "string" then
+    return name
+  end
+  ok, name = pcall(GetSpellInfo, spellID)
+  return ok and type(name) == "string" and name or nil
+end
+
+-- Whether a saved profession is a secondary one (by its saved ID, its English name or the game's own name for it).
+local function IsSecondary(name, entry)
+  if SECONDARY[entry.professionID or false] then
+    return true
+  end
+  name = name:lower()
+  if ENGLISH_SECONDARY[name] then
+    return true
+  end
+  for skillLine, spellID in pairs(SECONDARY) do
+    local ok, display = pcall(C and C.GetTradeSkillDisplayName, skillLine)
+    if ok and type(display) == "string" and display:lower() == name then
+      return true
+    end
+    local spell = SpellName(spellID)
+    if spell and spell:lower() == name then
+      return true
+    end
+  end
+  return false
+end
+
+local function StillHas(game, name, entry)
+  local id = type(entry) == "table" and entry.professionID
+  if game.names[name:lower()] or (id and game.skillLines[id]) then
+    return true
+  end
+  if id and C_SkillInfo and C_SkillInfo.GetSkillLineInfoByID then
+    local ok, row = pcall(C_SkillInfo.GetSkillLineInfoByID, id)
+    if ok and Learned(row) then
+      return true
+    end
+  end
+  return IsSecondary(name, type(entry) == "table" and entry or {})
+end
+
+local function ForgetDropped()
+  local data = VendorSniperDB and CharacterData(false)
+  if not data then
+    return
+  end
+  local game = GameProfessions()
+  if not game then
+    VS.Debug("professions: the game doesn't list them yet; none forgotten")
+    return
+  end
+  local dropped, names = {}, {}
+  for _, group in ipairs({ data.professions or {}, data.unlearned or {} }) do
+    for name, entry in pairs(group) do
+      if not StillHas(game, name, entry) then
+        group[name] = nil
+        if not dropped[name] then
+          dropped[name] = true
+          names[#names + 1] = name
+        end
+      end
+    end
+  end
+  if #names == 0 then
+    return
+  end
+  table.sort(names)
+  VS.Print("forgot %s: this character no longer has %s.", table.concat(names, ", "), #names == 1 and "it" or "them")
+  VS.Fire("RECIPES_CHANGED")
+end
+
+-- Skill events come in bursts; check once they settle.
+local forgetPending = false
+local dropEvents = CreateFrame("Frame")
+for _, event in ipairs({ "PLAYER_LOGIN", "SKILL_LINES_CHANGED" }) do
+  VS.SafeRegister(dropEvents, event)
+end
+dropEvents:SetScript("OnEvent", function()
+  if forgetPending then
+    return
+  end
+  forgetPending = true
+  C_Timer.After(2, function()
+    forgetPending = false
+    local ok, err = pcall(ForgetDropped)
+    if not ok then
+      VS.Debug("forgetting dropped professions failed: %s", tostring(err))
+    end
+  end)
+end)
+
+-- /vsnipe forgetprofessions: forgets this character's saved professions and recipes, learned or not. Returns how
+-- many professions there were; opening each profession's window saves it again.
+function Recipes.ForgetProfessions()
+  local data = VendorSniperDB and CharacterData(false)
+  local names = {}
+  if data then
+    for _, group in ipairs({ data.professions or {}, data.unlearned or {} }) do
+      for name in pairs(group) do
+        names[name] = true
+      end
+    end
+    data.professions, data.unlearned = {}, nil
+  end
+  local count = 0
+  for _ in pairs(names) do
+    count = count + 1
+  end
+  VS.Fire("RECIPES_CHANGED")
+  return count
+end

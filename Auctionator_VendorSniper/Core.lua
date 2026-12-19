@@ -206,6 +206,8 @@ local function PrintHelp()
   print("  /vsnipe profits             - open the Profits window: what your purchases earned, by day")
   print("  /vsnipe session             - what you bought this session")
   print("  /vsnipe clearsell           - forget which bought items are waiting to be sold to a vendor")
+  print("  /vsnipe forgetprofessions   - forget this character's saved professions and recipes (open them again"
+    .. " to relearn)")
   print(("  /vsnipe altde               - Alt+click a bag item to disenchant it, on or off (now %s)")
     :format(VS.GetSetting("altClickDisenchant") and "on" or "off"))
   print("  /vsnipe debug               - turn the step-by-step trace in chat on or off")
@@ -283,6 +285,10 @@ SlashCmdList.VENDORSNIPER = function(input)
   elseif command == "clearsell" then
     local count = VS.AutoSell.ClearMarks()
     VS.Print("forgot the vendor marks of %d item%s.", count, count == 1 and "" or "s")
+  elseif command == "forgetprofessions" or command == "resetprofessions" then
+    local count = VS.Recipes.ForgetProfessions()
+    VS.Print("forgot this character's %d saved profession%s and their recipes. Open each profession you have"
+      .. " to show it in the Crafting tab again.", count, count == 1 and "" or "s")
   elseif command == "profits" then
     VS.UI.ToggleProfits()
   elseif command == "shoplog" then
