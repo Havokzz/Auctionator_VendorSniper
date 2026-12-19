@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.9.1
 
 - Fixed: the Crafting tab kept professions your character had dropped; they're now forgotten at login, and `/vsnipe forgetprofessions` clears them by hand.
 
