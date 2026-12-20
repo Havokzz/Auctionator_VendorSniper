@@ -484,7 +484,27 @@ end
 
 -- The window -------------------------------------------------------------------------------------
 
-local function Refresh()
+-- Items the game hasn't loaded yet show as "item 16724": load them, then draw the list again. Each is asked
+-- for once per opening of the window, so one that never loads can't keep it redrawing.
+local requested = {}
+local Refresh
+
+local function LoadMissingItems(items)
+  local missing = {}
+  for _, data in ipairs(items) do
+    if not requested[data.itemID] and not C_Item.GetItemInfo(data.itemID) then
+      requested[data.itemID] = true
+      missing[#missing + 1] = data.itemID
+    end
+  end
+  if #missing > 0 then
+    VS.ItemData.LoadMany(missing, 10, function()
+      Refresh()
+    end)
+  end
+end
+
+function Refresh()
   if not (frame and frame:IsShown()) then
     return
   end
@@ -542,6 +562,7 @@ local function Refresh()
   for i, row in ipairs(frame.itemRows) do
     ShowItem(row, items[i])
   end
+  LoadMissingItems({ unpack(items, 1, math.min(#items, #frame.itemRows)) })
   if sniper then
     frame.noRecent:SetText(#items == 0 and "Snipes from version 2.4 on show here, per item." or
       (#items > ITEM_ROWS and ("%d more item%s not shown."):format(#items - ITEM_ROWS,
@@ -728,7 +749,10 @@ local function CreateWindow()
   f.noRecent:SetText("Purchases made with the Buy button show here. Gear bought to disenchant shows once it's"
     .. " disenchanted.")
 
-  f:SetScript("OnShow", Refresh)
+  f:SetScript("OnShow", function()
+    wipe(requested)
+    Refresh()
+  end)
   f.chart:SetScript("OnSizeChanged", Refresh)
   return f
 end

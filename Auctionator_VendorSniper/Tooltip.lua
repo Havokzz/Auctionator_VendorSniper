@@ -129,16 +129,9 @@ local function AddSellRateLine(tooltip, link)
   if VS.GetSetting("sellRateTooltip") == false then
     return
   end
-  local rate, sold, ended = VS.Sales.Rate(link)
-  if not sold or ended == 0 then -- nothing yet, or only cancelled
+  local text = VS.Sales.RateText(link)
+  if not text then
     return
-  end
-  local text
-  if rate then
-    local color = rate >= 0.6 and GREEN_FONT_COLOR or rate >= 0.3 and YELLOW_FONT_COLOR or RED_FONT_COLOR
-    text = color:WrapTextInColorCode(("%d%%"):format(rate * 100 + 0.5)) .. (" (%d of %d sold)"):format(sold, ended)
-  else
-    text = ("%d of %d sold"):format(sold, ended) -- too few to call it a rate
   end
   tooltip:AddDoubleLine("Your sell rate", WHITE_FONT_COLOR:WrapTextInColorCode(text),
     LABEL_COLOR.r, LABEL_COLOR.g, LABEL_COLOR.b)

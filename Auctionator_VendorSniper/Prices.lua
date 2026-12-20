@@ -18,9 +18,11 @@ local function CallAPI(name, itemID)
   end
 end
 
--- PRICES_UPDATED fires when Auctionator has saved new prices: after a scan, and after every search. Auctionator
--- saves a scan's prices a little at a time, up to a few seconds after the last page arrives, so anything
--- that shows prices recalculates on this rather than on SCAN_DONE alone.
+-- PRICES_UPDATED fires when Auctionator has saved new prices: after its scans (Auctionator's own update
+-- callback), and after you search for or post an item yourself, as its Selling tab does (Auctionator saves the
+-- lowest price it finds, and your posted price when it's lower, but doesn't announce those). Auctionator saves
+-- a scan's prices a little at a time, up to a few seconds after the last page arrives, so anything that shows
+-- prices recalculates on this rather than on SCAN_DONE alone.
 VS.On("LOADED", function()
   local api = Auctionator and Auctionator.API and Auctionator.API.v1
   if api and api.RegisterForDBUpdate then
@@ -28,6 +30,34 @@ VS.On("LOADED", function()
       VS.Fire("PRICES_UPDATED")
     end)
   end
+end)
+
+-- After a search's results or a posted auction, once Auctionator has saved its price (it may wait for the
+-- item's data to load first): one PRICES_UPDATED for a burst of them. Profiteer's own searches (a scan,
+-- sniping, buying) are left out: Auctionator saves nothing from them, and they come every few seconds.
+local SEARCH_SETTLE = 1
+local searchRefreshPending = false
+
+local function ProfiteerSearching()
+  return (VS.Scan and VS.Scan.IsBusy and VS.Scan.IsBusy())
+    or (VS.Shop and VS.Shop.IsSniping and VS.Shop.IsSniping())
+    or (VS.Buy and VS.Buy.GetState and VS.Buy.GetState() == "searching")
+end
+
+local searchEvents = CreateFrame("Frame")
+for _, event in ipairs({ "COMMODITY_SEARCH_RESULTS_UPDATED", "ITEM_SEARCH_RESULTS_UPDATED",
+  "AUCTION_HOUSE_AUCTION_CREATED" }) do
+  VS.SafeRegister(searchEvents, event)
+end
+searchEvents:SetScript("OnEvent", function(_, event)
+  if searchRefreshPending or (event ~= "AUCTION_HOUSE_AUCTION_CREATED" and ProfiteerSearching()) then
+    return
+  end
+  searchRefreshPending = true
+  C_Timer.After(SEARCH_SETTLE, function()
+    searchRefreshPending = false
+    VS.Fire("PRICES_UPDATED")
+  end)
 end)
 
 -- Auctionator's latest auction house price per unit, or nil.

@@ -18,9 +18,18 @@ jobs:
       CF_API_KEY: ${{ secrets.CF_API_KEY }}
       GITHUB_OAUTH: ${{ secrets.GITHUB_TOKEN }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # the packager looks back through history for the previous tag
+
+      # nothing is packaged or uploaded unless the checks and offline tests pass (tools/run_tests.py)
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Checks and tests
+        run: |
+          pip install lupa
+          python tools/run_tests.py
 
       # Release notes = this version's section of CHANGELOG.md ("## 1.0.1" for tag v1.0.1), not the whole file.
       # The section starts with its version heading, so the notes say which version they're for.

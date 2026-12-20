@@ -141,8 +141,11 @@ local function Band(bands, itemLevel)
 end
 
 -- The materials an item disenchants into: list of { itemID, min, max, chance }, or nil if it can't be
--- disenchanted (or isn't loaded yet).
+-- disenchanted (or isn't loaded yet, or isn't an item ID or link: the game's GetItemInfo errors on nil).
 function Disenchant.GetMaterials(item)
+  if type(item) ~= "number" and type(item) ~= "string" then
+    return nil
+  end
   local _, link, quality, itemLevel, _, _, _, _, equipLoc, _, _, classID = GetItemInfo(item)
   local itemID = link and C_Item.GetItemInfoInstant(link)
   if not link or (classID ~= WEAPON and classID ~= ARMOR) or not equipLoc or equipLoc == ""

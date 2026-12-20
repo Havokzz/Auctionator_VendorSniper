@@ -3,6 +3,20 @@
 ## Unreleased
 
 - Mat Sniper: profiles, saved lists to switch between (Profile dropdown or /vsnipe profile); your list becomes Default.
+- Profits window: items shown as "item 12345" now load their names when you open it.
+
+## 2.9.1
+
+- Fixed: the Crafting tab kept professions your character had dropped; they're now forgotten at login, and `/vsnipe forgetprofessions` clears them by hand.
+
+## 2.9.0
+
+- Professions window: your sell rate under a recipe's reagents (with To Craft and Profit if Auctionator's are off).
+- Prices you see in Auctionator's Selling tab, or set by posting, now update Profiteer's tabs straight away.
+
+## 2.8.3
+
+- Fixed: with Deals on Disenchant only, scans hit a Lua error on items that can't be disenchanted (thanks n00broob).
 
 ## 2.8.2
 

@@ -1,0 +1,24 @@
+# Every push and pull request runs Profiteer's checks and offline tests (tools/run_tests.py): Lua 5.1 syntax and
+# line lengths, then the add-on's real files under Lua 5.1 against stand-ins for the game (tools/tests).
+name: Tests
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - name: Install lupa (Lua 5.1 for Python)
+        run: pip install lupa
+
+      - name: Checks and tests
+        run: python tools/run_tests.py
