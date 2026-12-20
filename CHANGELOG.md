@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Mat Sniper: profiles, saved lists to switch between (Profile dropdown or /vsnipe profile); your list becomes Default.
+
 ## 2.8.2
 
 - Tooltips: the merchant price says which merchant charges it, and where.

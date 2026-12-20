@@ -27,9 +27,9 @@ local _, VS = ...
 -- Mat Sniper purchase added up, for the tooltip's "Sniped" line and the tab's totals. valued, valuedPaid,
 -- worth: the units bought with a market value (recorded from 2.1), what they cost, and that market value
 -- (see Bought). (Test builds saved "saved" = worth - paid instead of worth: read as such.)
--- Saved: VendorSniperDB.shopList = { { itemID, maxPrice (copper per unit, nil = not set), toBuy (nil = no
--- limit; 0 = done), off (true = unticked: kept on the list, not sniped) } }. Also finds items by name for
--- the tab's search bar (an auction house browse search).
+-- The list: { { itemID, maxPrice (copper per unit, nil = not set), toBuy (nil = no limit; 0 = done), off
+-- (true = unticked: kept on the list, not sniped) } }, one per profile (see Profiles below). Also finds items
+-- by name for the tab's search bar (an auction house browse search).
 
 VS.Shop = {}
 local Shop = VS.Shop
@@ -234,15 +234,271 @@ function Shop.UsualPrice(itemID)
 end
 local nameSearch      -- callback waiting for a browse search's results
 
--- The list ---------------------------------------------------------------------------------------
+-- Profiles ---------------------------------------------------------------------------------------
 
-function Shop.GetList()
-  VendorSniperDB.shopList = VendorSniperDB.shopList or {}
-  return VendorSniperDB.shopList
-end
+-- Saved: VendorSniperDB.shopProfiles[name] = { list (above), minUnits (Min units, 1 = any) }: named lists
+-- every character can use, e.g. one per market or way of sniping. Each character keeps the one it's on in
+-- VendorSniperDB.shopProfileOf[character key]; one with none (or whose profile was deleted) uses Default, or
+-- the first by name. Before profiles there was one list (shopList) and one Min units (shopMinUnits): they
+-- became the Default profile.
+local DEFAULT_PROFILE = "Default"
+Shop.PROFILE_NAME_MAX = 32
 
 local function Changed()
   VS.Fire("SHOP_CHANGED")
+end
+
+local function ProfilesChanged()
+  VS.Fire("SHOP_PROFILES_CHANGED")
+  Changed()
+end
+
+local function WholeUnits(value)
+  return math.max(1, math.floor(tonumber(value) or 1))
+end
+
+-- The saved name of a profile, found whatever its capitals: "herbs" finds "Herbs".
+local function FindIn(profiles, name)
+  if type(name) ~= "string" then
+    return nil
+  end
+  if profiles[name] then
+    return name
+  end
+  local lower = name:lower()
+  for saved in pairs(profiles) do
+    if saved:lower() == lower then
+      return saved
+    end
+  end
+end
+
+-- base, or base 2, base 3... whichever no profile has.
+local function FreeIn(profiles, base)
+  local name, number = base, 1
+  while FindIn(profiles, name) do
+    number = number + 1
+    name = ("%s %d"):format(base, number)
+  end
+  return name
+end
+
+local function Profiles()
+  local db = VendorSniperDB
+  db.shopProfiles = db.shopProfiles or {}
+  local profiles = db.shopProfiles
+  -- the one list from before profiles becomes Default. An older version run since then saves a list of its
+  -- own again: kept as another profile if anything is on it, so nothing added there is lost.
+  local oldList = db.shopList
+  if not next(profiles) or (type(oldList) == "table" and #oldList > 0) then
+    profiles[FreeIn(profiles, DEFAULT_PROFILE)] = {
+      list = type(oldList) == "table" and oldList or {}, minUnits = WholeUnits(db.shopMinUnits) }
+  end
+  db.shopList, db.shopMinUnits = nil, nil
+  return profiles
+end
+
+-- The names of every profile, A to Z.
+function Shop.GetProfiles()
+  local names = {}
+  for name in pairs(Profiles()) do
+    names[#names + 1] = name
+  end
+  table.sort(names, function(a, b)
+    return a:lower() < b:lower()
+  end)
+  return names
+end
+
+-- This character's profile: its name and its saved table.
+function Shop.GetProfile()
+  local profiles = Profiles()
+  VendorSniperDB.shopProfileOf = VendorSniperDB.shopProfileOf or {}
+  local key = VS.Recipes.CharacterKey()
+  local name = VendorSniperDB.shopProfileOf[key]
+  if not (name and profiles[name]) then
+    name = profiles[DEFAULT_PROFILE] and DEFAULT_PROFILE or Shop.GetProfiles()[1]
+    VendorSniperDB.shopProfileOf[key] = name
+  end
+  local profile = profiles[name]
+  profile.list = profile.list or {}
+  return name, profile
+end
+
+-- The profile's saved name, whatever capitals name has, or nil when there's none.
+function Shop.FindProfile(name)
+  return FindIn(Profiles(), name and strtrim(name))
+end
+
+-- A name no profile has yet: base, or base 2, base 3...
+function Shop.FreeProfileName(base)
+  return FreeIn(Profiles(), base)
+end
+
+-- A name a profile can take: trimmed, not empty, not too long, and not another profile's (except). Returns the
+-- name, or nil and why not.
+local function CheckName(name, except)
+  name = strtrim(name or "")
+  if name == "" then
+    return nil, "Type a name."
+  end
+  if #name > Shop.PROFILE_NAME_MAX then
+    return nil, ("At most %d letters."):format(Shop.PROFILE_NAME_MAX)
+  end
+  local taken = Shop.FindProfile(name)
+  if taken and taken ~= except then
+    return nil, ("There's already a profile called %s."):format(taken)
+  end
+  return name
+end
+
+-- Switching while a purchase is on its way would lose track of it; anything else just stops sniping first.
+local function CanSwitch()
+  if state == Shop.PURCHASING then
+    return false, "Wait for the purchase to finish."
+  end
+  return true
+end
+
+local function StopForSwitch()
+  if state ~= Shop.IDLE then
+    Shop.Stop()
+    VS.Print("stopped sniping to change profile.")
+  end
+end
+
+-- Puts this character on another profile. Returns true, or false and why not.
+function Shop.SetProfile(name)
+  local saved = Shop.FindProfile(name)
+  if not saved then
+    return false, ("There's no profile called %s."):format(tostring(name))
+  end
+  if saved == Shop.GetProfile() then
+    return true
+  end
+  local ok, why = CanSwitch()
+  if not ok then
+    return false, why
+  end
+  StopForSwitch()
+  VendorSniperDB.shopProfileOf[VS.Recipes.CharacterKey()] = saved
+  ProfilesChanged()
+  return true
+end
+
+-- A new profile, empty or (copy) a copy of this character's, which then switches to it. Returns true, or false
+-- and why not.
+function Shop.NewProfile(name, copy)
+  local why
+  name, why = CheckName(name)
+  if not name then
+    return false, why
+  end
+  local ok
+  ok, why = CanSwitch()
+  if not ok then
+    return false, why
+  end
+  local _, current = Shop.GetProfile()
+  local list = {}
+  if copy then
+    for i, entry in ipairs(current.list) do
+      list[i] = { itemID = entry.itemID, maxPrice = entry.maxPrice, toBuy = entry.toBuy, off = entry.off }
+    end
+  end
+  Profiles()[name] = { list = list, minUnits = copy and WholeUnits(current.minUnits) or 1 }
+  return Shop.SetProfile(name)
+end
+
+-- Every character on the profile stays on it under its new name. Returns true, or false and why not.
+function Shop.RenameProfile(old, new)
+  local saved = Shop.FindProfile(old)
+  if not saved then
+    return false, ("There's no profile called %s."):format(tostring(old))
+  end
+  local name, why = CheckName(new, saved)
+  if not name then
+    return false, why
+  end
+  if name ~= saved then
+    local profiles = Profiles()
+    profiles[name], profiles[saved] = profiles[saved], nil
+    for key, using in pairs(VendorSniperDB.shopProfileOf or {}) do
+      if using == saved then
+        VendorSniperDB.shopProfileOf[key] = name
+      end
+    end
+    ProfilesChanged()
+  end
+  return true
+end
+
+-- Characters that were on it go to Default (or the first by name). The last profile can't be deleted.
+-- Returns true, or false and why not.
+function Shop.DeleteProfile(name)
+  local saved = Shop.FindProfile(name)
+  if not saved then
+    return false, ("There's no profile called %s."):format(tostring(name))
+  end
+  if #Shop.GetProfiles() < 2 then
+    return false, "The last profile can't be deleted."
+  end
+  if saved == Shop.GetProfile() then
+    local ok, why = CanSwitch()
+    if not ok then
+      return false, why
+    end
+    StopForSwitch()
+  end
+  Profiles()[saved] = nil
+  for key, using in pairs(VendorSniperDB.shopProfileOf or {}) do
+    if using == saved then
+      VendorSniperDB.shopProfileOf[key] = nil
+    end
+  end
+  ProfilesChanged()
+  return true
+end
+
+-- Min units, kept in each profile (see MinUnits).
+function Shop.GetMinUnits()
+  local _, profile = Shop.GetProfile()
+  return WholeUnits(profile.minUnits)
+end
+
+function Shop.SetMinUnits(units)
+  local _, profile = Shop.GetProfile()
+  profile.minUnits = WholeUnits(units)
+  Changed()
+end
+
+-- /vsnipe profile [name]: switch this character's profile, or list them.
+function Shop.ProfileCommand(name)
+  name = strtrim(name or "")
+  if name == "" then
+    local current = Shop.GetProfile()
+    local names = {}
+    for _, saved in ipairs(Shop.GetProfiles()) do
+      names[#names + 1] = saved == current and ("|cffffd100%s|r (this character)"):format(saved) or saved
+    end
+    VS.Print("Mat Sniper profiles: %s. Switch with /vsnipe profile <name>.", table.concat(names, ", "))
+    return
+  end
+  local ok, why = Shop.SetProfile(name)
+  if ok then
+    local current, profile = Shop.GetProfile()
+    VS.Print("Mat Sniper profile: %s (%d item%s).", current, #profile.list, #profile.list == 1 and "" or "s")
+  else
+    VS.Print(why)
+  end
+end
+
+-- The list ---------------------------------------------------------------------------------------
+
+-- This character's profile's list.
+function Shop.GetList()
+  local _, profile = Shop.GetProfile()
+  return profile.list
 end
 
 local function ItemLink(itemID)
@@ -493,13 +749,13 @@ end
 -- smaller purchase is likelier to go through too. Whatever's left is bought after it (Bought searches again).
 local FIRST_ASK, FIRST_ASK_FROM = 0.4, 4
 
--- Min units (the shopMinUnits setting): a buy is only offered once at least this many units are under the
+-- Min units (each profile's minUnits): a buy is only offered once at least this many units are under the
 -- price, all listings together, so a lone cheap unit (often a lure, posted again and again) doesn't trigger it.
 -- The server always sells the cheapest units first, so a buy can't skip a small listing; this only decides
 -- when to buy. An item with fewer than that left to buy (To buy) waits for what it still needs. (It replaced
 -- "Grab single units", which asked for single units between searches and bought less overall.)
 local function MinUnits(entry)
-  local least = math.max(1, math.floor(tonumber(VS.GetSetting("shopMinUnits")) or 1))
+  local least = Shop.GetMinUnits()
   if entry.toBuy and entry.toBuy > 0 then
     least = math.min(least, entry.toBuy)
   end
@@ -923,7 +1179,7 @@ local function PressStep()
     -- take a while (testers weren't sure it was doing anything)
     VS.Print("sniping %d item%s: each is checked about every %.1fs. When one is at or below your price, the"
       .. " button turns into Buy.", wanted, wanted == 1 and "" or "s", wanted * Shop.CHECK_SECONDS)
-    Log("start: min units %d", math.max(1, tonumber(VS.GetSetting("shopMinUnits")) or 1))
+    Log("start: profile %s, min units %d", (Shop.GetProfile()), Shop.GetMinUnits())
     SetState(Shop.WATCHING)
     SearchNext()
   end

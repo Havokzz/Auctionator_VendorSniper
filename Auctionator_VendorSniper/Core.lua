@@ -26,7 +26,6 @@ local DEFAULTS = {
   recipeTooltips = true,     -- trainer and recipe item tooltips show a recipe's profit before it's learned
   sellRateTooltip = true,    -- item tooltips show how much of what you put up for auction sold
   profitsDays = 30,          -- the days the Profits window shows, picked on the window
-  shopMinUnits = 1,          -- Mat Sniper: units that must be under the price before it offers a buy (1 = any)
   gearOverFlat = 0,          -- Gear tab: copper an item may cost above its vendor price
   gearOverPercent = 0,       -- Gear tab: or this percent of its vendor price, whichever allows more
   gearUsableOnly = true,     -- Gear tab: leave out gear this character can't use
@@ -204,6 +203,7 @@ local function PrintHelp()
     :format(VS.GetSetting("autoScan") and "on" or "off", VS.GetSetting("autoScanSeconds")))
   print("  /vsnipe stop                - stop the scan; the deals found so far stay")
   print("  /vsnipe profits             - open the Profits window: what your purchases earned, by day")
+  print("  /vsnipe profile [name]      - switch this character's Mat Sniper profile, or list them")
   print("  /vsnipe session             - what you bought this session")
   print("  /vsnipe clearsell           - forget which bought items are waiting to be sold to a vendor")
   print(("  /vsnipe altde               - Alt+click a bag item to disenchant it, on or off (now %s)")
@@ -285,6 +285,8 @@ SlashCmdList.VENDORSNIPER = function(input)
     VS.Print("forgot the vendor marks of %d item%s.", count, count == 1 and "" or "s")
   elseif command == "profits" then
     VS.UI.ToggleProfits()
+  elseif command == "profile" or command == "profiles" then
+    VS.Shop.ProfileCommand(rest)
   elseif command == "shoplog" then
     VS.Shop.SetLog(rest:lower())
   elseif command == "diplomat" then

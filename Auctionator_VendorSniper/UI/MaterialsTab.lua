@@ -328,6 +328,79 @@ function UI.CreateMaterialsTab(parent)
     GameTooltip:AddLine("Click to change them (Options > Keybindings > Profiteer).", 0.6, 0.8, 1, true)
     GameTooltip:Show()
   end)
+
+  -- Profile: which saved list this character snipes (Shop.lua, Profiles). Pick one to switch; New, Copy,
+  -- Rename and Delete below the divider.
+  local profileDropdown = CreateFrame("DropdownButton", nil, panel, "WowStyle1DropdownTemplate")
+  profileDropdown:SetWidth(150)
+  profileDropdown:SetPoint("RIGHT", keybinds, "LEFT", -10, 0)
+  local profileLabel = UI.Text(panel, "GameFontNormalSmall")
+  profileLabel:SetPoint("RIGHT", profileDropdown, "LEFT", -6, 0)
+  profileLabel:SetText("Profile:")
+  local function Done(ok, why)
+    if not ok and why then
+      VS.Print(why)
+    end
+    return ok, why
+  end
+  local function AskName(title, text, value, accept, OnName)
+    UI.Ask({ title = title, text = text, value = value, maxLetters = Shop.PROFILE_NAME_MAX, accept = accept,
+      OnAccept = OnName })
+  end
+  profileDropdown:SetupMenu(function(_, root)
+    local names = Shop.GetProfiles()
+    for _, name in ipairs(names) do
+      root:CreateRadio(name, function()
+        return Shop.GetProfile() == name
+      end, function()
+        Done(Shop.SetProfile(name))
+      end)
+    end
+    root:CreateDivider()
+    root:CreateButton("New profile...", function()
+      AskName("New profile", "An empty list, for this character to snipe from now on.",
+        Shop.FreeProfileName("New profile"), "Create", function(text)
+          return Shop.NewProfile(text)
+        end)
+    end)
+    root:CreateButton("Copy this profile...", function()
+      local current = Shop.GetProfile()
+      AskName("Copy profile", ("A copy of %s: its items, prices, To buy and Min units."):format(current),
+        Shop.FreeProfileName(current .. " copy"), "Copy", function(text)
+          return Shop.NewProfile(text, true)
+        end)
+    end)
+    root:CreateButton("Rename this profile...", function()
+      local current = Shop.GetProfile()
+      AskName("Rename profile", ("A new name for %s. Characters using it keep it."):format(current), current,
+        "Rename", function(text)
+          return Shop.RenameProfile(current, text)
+        end)
+    end)
+    local delete = root:CreateButton("Delete this profile...", function()
+      local current, profile = Shop.GetProfile()
+      UI.Ask({ title = "Delete profile", accept = "Delete",
+        text = ("Delete %s and its %d item%s? Characters using it switch to another profile. This can't be"
+          .. " undone."):format(current, #profile.list, #profile.list == 1 and "" or "s"),
+        OnAccept = function()
+          return Shop.DeleteProfile(current)
+        end })
+    end)
+    if #names < 2 then
+      delete:SetEnabled(false) -- the last profile stays
+    end
+  end)
+  profileDropdown:HookScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
+    GameTooltip:SetText("Profile")
+    GameTooltip:AddLine("Saved lists to switch between, e.g. one per market or way of sniping. Each keeps its"
+      .. " own items, prices, To buy and Min units.", 1, 1, 1, true)
+    GameTooltip:AddLine("Every character can use every profile; each remembers the one it's on.", 0.8, 0.8, 0.8,
+      true)
+    GameTooltip:AddLine("Also /vsnipe profile <name>, e.g. in a macro.", 0.6, 0.8, 1, true)
+    GameTooltip:Show()
+  end)
+  profileDropdown:HookScript("OnLeave", GameTooltip_Hide)
   keybinds:SetScript("OnLeave", function()
     GameTooltip:Hide()
   end)
@@ -531,8 +604,8 @@ function UI.CreateMaterialsTab(parent)
   stop:SetScript("OnClick", function()
     Shop.Stop()
   end)
-  -- Min units: a buy waits until at least this many units are under the price (Shop.MinUnits). A label with a
-  -- box under it, beside the buttons; an empty box means no minimum.
+  -- Min units: a buy waits until at least this many units are under the price (Shop.MinUnits); each profile
+  -- has its own. A label with a box under it, beside the buttons; an empty box means no minimum.
   local minUnitsBox = CreateFrame("EditBox", nil, panel, "InputBoxTemplate")
   minUnitsBox:SetSize(46, 18)
   minUnitsBox:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -14, 11)
@@ -544,14 +617,14 @@ function UI.CreateMaterialsTab(parent)
   minUnitsLabel:SetPoint("BOTTOM", minUnitsBox, "TOP", 0, 3)
   minUnitsLabel:SetText("Min units")
   local function ShowMinUnits()
-    local least = VS.GetSetting("shopMinUnits") or 1
+    local least = Shop.GetMinUnits()
     minUnitsBox:SetText(least > 1 and tostring(least) or "")
   end
   ShowMinUnits()
   local function SaveMinUnits(self)
     local least = math.max(1, math.floor(tonumber(self:GetText()) or 1))
-    if least ~= (VS.GetSetting("shopMinUnits") or 1) then
-      VS.SetSetting("shopMinUnits", least)
+    if least ~= Shop.GetMinUnits() then
+      Shop.SetMinUnits(least)
     end
     ShowMinUnits()
   end
@@ -573,7 +646,7 @@ function UI.CreateMaterialsTab(parent)
       .. " so cheap singles below a stack come along at their lower price.", 0.8, 0.8, 0.8, true)
     GameTooltip:AddLine("An item with fewer left to buy (To buy) waits for what it still needs.", 0.8, 0.8, 0.8,
       true)
-    GameTooltip:AddLine("Leave it empty for no minimum.", 0.6, 0.8, 1, true)
+    GameTooltip:AddLine("Leave it empty for no minimum. Each profile keeps its own.", 0.6, 0.8, 1, true)
     GameTooltip:Show()
   end)
   minUnitsBox:SetScript("OnLeave", GameTooltip_Hide)
@@ -718,6 +791,14 @@ function UI.CreateMaterialsTab(parent)
     UpdateButton()
   end
 
+  -- another profile: its list from the top, its Min units, and the dropdown shows its (new) name
+  VS.On("SHOP_PROFILES_CHANGED", function()
+    offset = 0
+    if not minUnitsBox:HasFocus() then
+      ShowMinUnits()
+    end
+    profileDropdown:GenerateMenu()
+  end)
   VS.On("SHOP_CHANGED", function()
     if panel:IsShown() then
       Refresh()

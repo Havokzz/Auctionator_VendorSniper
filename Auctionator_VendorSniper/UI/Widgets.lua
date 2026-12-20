@@ -136,6 +136,88 @@ function UI.ShowCopyBox(title, text)
   copyBox.edit:HighlightText()
 end
 
+-- A small window that asks for a name, or (no opts.value) only to confirm. opts: title, text (what's asked),
+-- value (the box's starting text), maxLetters, accept (the OK button's text), OnAccept(text) = true when done,
+-- or false and why not (shown in red, and the window stays open). Enter is OK, Escape cancels.
+local askBox
+
+function UI.Ask(opts)
+  if not askBox then
+    askBox = CreateFrame("Frame", "VendorSniperAskBox", UIParent, "BasicFrameTemplateWithInset")
+    askBox:SetSize(340, 150)
+    askBox:SetPoint("CENTER", 0, 120)
+    askBox:SetFrameStrata("DIALOG")
+    askBox:SetToplevel(true)
+    askBox:EnableMouse(true)
+    askBox:SetMovable(true)
+    askBox:RegisterForDrag("LeftButton")
+    askBox:SetScript("OnDragStart", askBox.StartMoving)
+    askBox:SetScript("OnDragStop", askBox.StopMovingOrSizing)
+    tinsert(UISpecialFrames, askBox:GetName()) -- Escape closes it
+    askBox.title = askBox.TitleText or askBox:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    if not askBox.TitleText then
+      askBox.title:SetPoint("TOP", 0, -5)
+    end
+    local text = UI.Text(askBox, "GameFontHighlightSmall")
+    text:SetPoint("TOPLEFT", 16, -34)
+    text:SetPoint("TOPRIGHT", -16, -34)
+    text:SetWordWrap(true)
+    askBox.text = text
+    local edit = CreateFrame("EditBox", nil, askBox, "InputBoxTemplate")
+    edit:SetSize(296, 20)
+    edit:SetPoint("TOPLEFT", 22, -68)
+    edit:SetAutoFocus(false)
+    askBox.edit = edit
+    local why = UI.Text(askBox, "GameFontRedSmall")
+    why:SetPoint("TOPLEFT", 16, -94)
+    why:SetPoint("TOPRIGHT", -16, -94)
+    askBox.why = why
+    local ok = UI.Button(askBox, OKAY, 110, 22)
+    ok:SetPoint("BOTTOMRIGHT", askBox, "BOTTOM", -4, 12)
+    askBox.ok = ok
+    local cancel = UI.Button(askBox, CANCEL, 110, 22)
+    cancel:SetPoint("BOTTOMLEFT", askBox, "BOTTOM", 4, 12)
+    local function Accept()
+      local done, reason = askBox.OnAccept(askBox.edit:IsShown() and strtrim(askBox.edit:GetText() or "") or nil)
+      if done then
+        askBox:Hide()
+      else
+        why:SetText(reason or "")
+      end
+    end
+    ok:SetScript("OnClick", Accept)
+    cancel:SetScript("OnClick", function()
+      askBox:Hide()
+    end)
+    edit:SetScript("OnEnterPressed", Accept)
+    edit:SetScript("OnEscapePressed", function()
+      askBox:Hide()
+    end)
+    edit:SetScript("OnTextChanged", function(_, userInput)
+      if userInput then
+        why:SetText("")
+      end
+    end)
+  end
+  askBox.title:SetText(opts.title or "")
+  askBox.text:SetText(opts.text or "")
+  askBox.why:SetText("")
+  askBox.ok:SetText(opts.accept or OKAY)
+  askBox.OnAccept = opts.OnAccept
+  askBox:Show()
+  askBox:Raise()
+  if opts.value then
+    askBox.edit:SetMaxLetters(opts.maxLetters or 0)
+    askBox.edit:SetText(opts.value)
+    askBox.edit:Show()
+    askBox.edit:SetFocus()
+    askBox.edit:HighlightText()
+  else
+    askBox.edit:Hide()
+    askBox.edit:ClearFocus()
+  end
+end
+
 -- A text that turns into an edit box when clicked: type a value, Enter saves it, Escape cancels.
 -- opts: font and hoverFont of the text, side ("LEFT" or "RIGHT": where the box lines up with the text),
 -- label (beside the box), boxWidth, current() = the box's starting text, save(text) = true when it was
