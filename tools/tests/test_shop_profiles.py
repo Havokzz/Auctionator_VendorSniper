@@ -2,16 +2,9 @@
 character, new, copy, rename, delete and Min units. Runs the add-on's own Shop.lua in Lua 5.1 (lupa) with the
 game's API stubbed.
 
-    python tools/test_shop_profiles.py
+    python tools/run_tests.py shop_profiles
 """
-
-import os
-import sys
-
-from lupa.lua51 import LuaRuntime
-
-HERE = os.path.dirname(os.path.abspath(__file__))
-SHOP = os.path.join(HERE, "..", "Auctionator_VendorSniper", "Shop.lua")
+from harness import Checker, load, new_lua
 
 STUBS = r"""
 -- anything: a table whose every field is a function returning nothing (frames, game namespaces)
@@ -57,12 +50,9 @@ VS = {
 
 def fresh(db):
     """A new Lua state with Shop.lua loaded and VendorSniperDB set to db (a Lua table constructor)."""
-    lua = LuaRuntime(unpack_returned_tuples=True)
+    lua = new_lua()
     lua.execute(STUBS)
-    with open(SHOP, "rb") as f:
-        source = f.read().decode("utf-8")
-    chunk = lua.eval("function(src) return assert(loadstring(src, '@Shop.lua')) end")(source)
-    chunk("Auctionator_VendorSniper", lua.globals().VS)
+    load(lua, "Shop.lua")
     lua.execute("VendorSniperDB = " + db)
     return lua
 
@@ -77,13 +67,11 @@ def pair(lua, code):
     return result if isinstance(result, tuple) else (result, None)
 
 
-FAILED = []
+CHECKER = Checker()
 
 
 def check(name, condition):
-    print(("ok   " if condition else "FAIL ") + name)
-    if not condition:
-        FAILED.append(name)
+    CHECKER.check(condition, name)
 
 
 def test_migration():
@@ -242,5 +230,4 @@ if __name__ == "__main__":
     test_rename_delete()
     test_events_and_command()
     test_switch_stops_sniping()
-    print("\n%d failed" % len(FAILED) if FAILED else "\nall passed")
-    sys.exit(1 if FAILED else 0)
+    CHECKER.done()
