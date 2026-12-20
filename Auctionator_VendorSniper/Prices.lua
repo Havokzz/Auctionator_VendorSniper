@@ -34,7 +34,8 @@ end)
 
 -- After a search's results or a posted auction, once Auctionator has saved its price (it may wait for the
 -- item's data to load first): one PRICES_UPDATED for a burst of them. Profiteer's own searches (a scan,
--- sniping, buying) are left out: Auctionator saves nothing from them, and they come every few seconds.
+-- sniping, buying, the Gear tab fetching versions' stats) are left out: Auctionator saves nothing from them,
+-- and they come every few seconds.
 local SEARCH_SETTLE = 1
 local searchRefreshPending = false
 
@@ -42,6 +43,7 @@ local function ProfiteerSearching()
   return (VS.Scan and VS.Scan.IsBusy and VS.Scan.IsBusy())
     or (VS.Shop and VS.Shop.IsSniping and VS.Shop.IsSniping())
     or (VS.Buy and VS.Buy.GetState and VS.Buy.GetState() == "searching")
+    or (VS.Gear and VS.Gear.IsFetchingVersion and VS.Gear.IsFetchingVersion())
 end
 
 local searchEvents = CreateFrame("Frame")

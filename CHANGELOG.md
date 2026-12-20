@@ -3,6 +3,8 @@
 ## Unreleased
 
 - Profits window: items shown as "item 12345" now load their names when you open it.
+- Tooltips: the disenchant value is green when disenchanting pays more than selling the item, red when less (option).
+- Gear tab: "of the ..." gear shows its own stats when you point at it.
 
 ## 2.9.1
 
