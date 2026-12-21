@@ -10,7 +10,7 @@ local _, VS = ...
 -- The crates and bundles are from method.gg's guide (with wowhead item IDs, Nov 2026). The Favor per crate is
 -- from players' reports on outof.games (Blizzard doesn't publish it): gathered goods 5/10/15/20 and crafted
 -- goods 10/20/30/40 by tier. Confirmed in game (Dec 2026): crafted (green) Expert 30 and Artisan 40; the Artisan
--- gathered (white) crates' 20 still isn't ("expected").
+-- gathered (white) crates' 20 by players on Wowhead Forever (Dec 2026), who list every crate's Favor as here.
 
 VS.Favor = {}
 local Favor = VS.Favor
@@ -74,7 +74,7 @@ function Favor.ItemIDs()
   return ids
 end
 
--- One row per crate: { itemID, name, tier, level, favor, expected (Favor not confirmed), crate (its auction
+-- One row per crate: { itemID, name, tier, level, favor, crate (its auction
 -- price, or nil), age (days since Auctionator saw it), fills = { {itemID, amount, cost, source, buyer} } (cost
 -- nil when unpriced; cheapest first), fill (the cheapest priced one, or nil), total (crate + fill, or nil),
 -- perFavor (total per Favor, or nil), fillPerFavor (the fill alone per Favor, for a crate you already have) }.
@@ -85,7 +85,7 @@ function Favor.GetRows()
     local itemID, name, tier, kind, list = crate[1], crate[2], crate[3], crate[4], crate[5]
     local row = {
       itemID = itemID, name = name, tier = tier, level = LEVELS[tier], favor = kind[tier],
-      expected = tier == "artisan" and kind == GATHERED, crate = VS.Prices.Auction(itemID),
+      crate = VS.Prices.Auction(itemID),
       age = VS.Prices.AgeDays(itemID), fills = {},
     }
     -- checked just now (a click checks before it searches): the real listings beat Auctionator's lowest price

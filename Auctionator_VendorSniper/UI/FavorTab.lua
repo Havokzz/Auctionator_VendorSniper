@@ -96,8 +96,7 @@ local function ShowRowTooltip(row)
   GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
   GameTooltip:SetItemByID(data.itemID)
   GameTooltip:AddLine(" ")
-  GameTooltip:AddLine(("Hand it in for %d Merchant's Favor%s"):format(data.favor,
-    data.expected and " (expected)" or ""), 0.25, 1, 0.25)
+  GameTooltip:AddLine(("Hand it in for %d Merchant's Favor"):format(data.favor), 0.25, 1, 0.25)
   GameTooltip:AddDoubleLine("Needs level", data.level, 1, 1, 1, 1, 1, 1)
   local crateText = GREY .. "not seen|r"
   if data.crate then
@@ -120,9 +119,6 @@ local function ShowRowTooltip(row)
   if data.fillPerFavor then
     GameTooltip:AddDoubleLine("Fill only, per Favor (a crate you already have)", Money(data.fillPerFavor),
       1, 1, 1, 1, 1, 1)
-  end
-  if data.expected then
-    GameTooltip:AddLine("Artisan gathered crates' Favor (20) isn't confirmed in game yet.", 0.6, 0.6, 0.6, true)
   end
   GameTooltip:AddLine("Click to search the crate and its cheapest fill in Auctionator's Shopping tab.", 0.6, 0.8, 1,
     true)
@@ -168,7 +164,7 @@ local function InitRow(row, data)
   row.data = data
   row.icon:SetTexture(C_Item.GetItemIconByID(data.itemID))
   row.name:SetText(data.name)
-  row.favor:SetText(FavorColor(data.favor) .. data.favor .. "|r" .. (data.expected and (GREY .. "?|r") or "")
+  row.favor:SetText(FavorColor(data.favor) .. data.favor .. "|r"
     .. (FavorIcon() and (" " .. FavorIcon()) or ""))
   if data.liveAt then
     row.age:SetText(GREEN .. "now|r") -- checked moments ago (a click checks the live prices)

@@ -16,15 +16,15 @@ INITIALIZERS = {{}}
 VS.UI.CreateFavorTab(CreateFrame("Frame"))
 INIT = INITIALIZERS[#INITIALIZERS]
 COLOURS = {{}}
-function Row(favor, expected)
+function Row(favor)
   local row = CreateFrame("Button")
   rawset(row, "vsBuilt", false) -- a new row (the stand-in frame answers every unknown field)
-  INIT(row, {{ itemID = 1, name = "Expert Textiles", favor = favor, expected = expected, age = 0, crate = 107,
+  INIT(row, {{ itemID = 1, name = "Expert Textiles", favor = favor, age = 0, crate = 107,
     fills = {{}}, total = 5707, perFavor = 380, fillPerFavor = 373, level = 20 }})
   return row
 end
-function FavorText(favor, expected)
-  local row = Row(favor, expected)
+function FavorText(favor)
+  local row = Row(favor)
   -- the cell's text, as set (the stand-in font string keeps it in __text)
   local cell = row.favor
   return rawget(cell, "__text")
@@ -47,7 +47,6 @@ cases = [(5, "|cffffffff", "white"), (10, "|cff1eff00", "green"), (15, "|cff3399
 for favor, code, colour in cases:
     text = L(f"FavorText({favor})")
     c.check(text == f"{code}{favor}|r |T999:0|t", f"{favor} Favor: {colour}, with the Favor icon ({text!r})")
-c.check(L("FavorText(20, true)") == "|cff3399ff20|r|cff808080?|r |T999:0|t", "a Favor not confirmed yet: a grey ?")
 X("ROW = Row(15); ROW.__scripts.OnEnter(ROW)")
 lines = list(L("TT.lines").values())
 c.check(lines[1] == "Hand it in for 15 Merchant's Favor",
