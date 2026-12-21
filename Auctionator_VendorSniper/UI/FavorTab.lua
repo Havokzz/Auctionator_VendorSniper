@@ -17,11 +17,39 @@ local COLUMNS = {
   { key = "fillName", header = "Cheapest fill", width = 130, right = -276 },
   { key = "crate", header = "Crate", width = 84, right = -414, sort = "crate" },
   { key = "age", header = "Age", width = 26, right = -506 },
-  { key = "favor", header = "Favor", width = 36, right = -540 },
+  { key = "favor", header = "Favor", width = 48, right = -540,
+    tip = "Merchant's Favor this crate gives when you hand it in: white 5, green 10, blue 15-20, purple 30,"
+      .. " orange 40." },
 }
-local NAME_RIGHT = -584
+local NAME_RIGHT = -596
 
 local GREY = "|cff808080"
+local MERCHANTS_FAVOR = 3402 -- the currency
+
+-- The Merchant's Favor icon as inline text (nil if the game doesn't say), so the Favor column reads as Favor.
+local favorIcon
+local function FavorIcon()
+  if favorIcon == nil then
+    local ok, info = pcall(C_CurrencyInfo.GetCurrencyInfo, MERCHANTS_FAVOR)
+    favorIcon = ok and info and info.iconFileID and ("|T%d:0|t"):format(info.iconFileID) or false
+  end
+  return favorIcon or nil
+end
+
+-- The Favor a hand-in gives, coloured on the item quality scale so the big ones stand out: 5 white, 10 green,
+-- 15-20 blue, 30 purple, 40 orange (crafted crates give double a gathered one's).
+local function FavorColor(favor)
+  if favor >= 40 then
+    return "|cffff8000"
+  elseif favor >= 30 then
+    return "|cffa335ee"
+  elseif favor >= 15 then
+    return "|cff3399ff"
+  elseif favor >= 10 then
+    return "|cff1eff00"
+  end
+  return "|cffffffff"
+end
 local RefreshList -- the tab's refresh, set when it's made (a click's price check re-sorts the list)
 local GREEN, RED = "|cff40ff40", "|cffff5050"
 
@@ -68,8 +96,8 @@ local function ShowRowTooltip(row)
   GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
   GameTooltip:SetItemByID(data.itemID)
   GameTooltip:AddLine(" ")
-  GameTooltip:AddDoubleLine("Merchant's Favor when filled", data.favor .. (data.expected and " (expected)" or ""),
-    1, 0.82, 0, 1, 1, 1)
+  GameTooltip:AddLine(("Hand it in for %d Merchant's Favor%s"):format(data.favor,
+    data.expected and " (expected)" or ""), 0.25, 1, 0.25)
   GameTooltip:AddDoubleLine("Needs level", data.level, 1, 1, 1, 1, 1, 1)
   local crateText = GREY .. "not seen|r"
   if data.crate then
@@ -140,7 +168,8 @@ local function InitRow(row, data)
   row.data = data
   row.icon:SetTexture(C_Item.GetItemIconByID(data.itemID))
   row.name:SetText(data.name)
-  row.favor:SetText(data.favor .. (data.expected and (GREY .. "?|r") or ""))
+  row.favor:SetText(FavorColor(data.favor) .. data.favor .. "|r" .. (data.expected and (GREY .. "?|r") or "")
+    .. (FavorIcon() and (" " .. FavorIcon()) or ""))
   if data.liveAt then
     row.age:SetText(GREEN .. "now|r") -- checked moments ago (a click checks the live prices)
   else
@@ -253,6 +282,16 @@ function UI.CreateFavorTab(parent)
       button:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:SetText("Click to sort by " .. column.header:lower() .. "; again to reverse.")
+        GameTooltip:Show()
+      end)
+      button:SetScript("OnLeave", GameTooltip_Hide)
+    elseif column.tip then
+      -- what the column means, on pointing at its header
+      local button = CreateFrame("Button", nil, panel)
+      button:SetAllPoints(header)
+      button:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText(column.tip, 1, 1, 1, 1, true)
         GameTooltip:Show()
       end)
       button:SetScript("OnLeave", GameTooltip_Hide)
