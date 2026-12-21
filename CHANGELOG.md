@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.11.0
 
 - Mat Sniper: profiles, saved lists to switch between (Profile dropdown or /vsnipe profile); your list becomes Default.
 - Merchant's Favor tab: the Favor a crate gives is colour-coded, with its icon; its tooltip leads with it.
