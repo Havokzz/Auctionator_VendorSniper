@@ -1,9 +1,11 @@
 # Changelog
 
-## Unreleased
+## 2.10.0
 
 - Mat Sniper: profiles, saved lists to switch between (Profile dropdown or /vsnipe profile); your list becomes Default.
 - Profits window: items shown as "item 12345" now load their names when you open it.
+- Tooltips: the disenchant value is green when disenchanting pays more than selling the item, red when less (option).
+- Gear tab: "of the ..." gear shows its own stats; ones not loaded yet load when you select them.
 
 ## 2.9.1
 

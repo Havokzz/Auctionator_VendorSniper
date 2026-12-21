@@ -236,6 +236,8 @@ PercentField("vendorBagMargin", "Worth listing above vendor by",
 Header("Tooltips")
 Checkbox("disenchantTooltip", "Disenchant value",
   "Gear tooltips show what disenchanting it is worth, with each material, its chance and its price.")
+Checkbox("disenchantColor", "Colour the disenchant value",
+  "Green when disenchanting pays more than the item's auction price and vendor price, red when less.")
 Checkbox("merchantPriceTooltip", "Merchant price",
   "Items merchants sell show what a merchant charges, and whether the auction house is cheaper.")
 Checkbox("sellRateTooltip", "Your sell rate",

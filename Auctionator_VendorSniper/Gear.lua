@@ -712,6 +712,7 @@ function Gear.Rebuild(replaced)
   end
   VS.gear, VS.gearBuyable = list, buyable
   VS.Fire("GEAR_CHANGED", replaced)
+  Gear.QueueVersions(list)
 end
 
 -- /vsnipe gear [type]: the gear in the level range counted by what keeps it out of the Gear tab (the filters
@@ -820,6 +821,159 @@ function Gear.SetWatching(on)
     Gear.Rebuild(true)
   end
 end
+
+-- Random-suffix versions' stats ("of the Eagle") -------------------------------------------------------------
+-- A version's stats are in extra data in its item link, which only its listings carry: the scan's item key
+-- (item ID, level, suffix number) gives its name but not that data, so the auction group's tooltip says
+-- "Items in this group may vary in stats and appearance". So after each list build, the versions it shows are
+-- searched for in the background, one at a time while the Gear tab is open and nothing else is searching (a
+-- scan, sniping, a buy), and each one's first listing's link is kept for the session; so is one from any other
+-- search for a version (selecting a row searches for it, even during a scan). Pointing at a row searches for
+-- nothing: its tooltip says to select it. GEAR_VERSION_LINK (deal key) fires when a link arrives.
+local QUEUE_MAX = 60   -- versions queued per list build, from the top of the list
+local TRIES = 2        -- searches per version before giving up on it (until /reload)
+local SEARCH_TIMEOUT = 5
+local versionLinks = {} -- deal key -> the version's real link
+local fetchQueue, queued, tried = {}, {}, {}
+local fetching -- the version being searched for: { key, itemKey }
+local retryPending = false
+
+function Gear.VersionLinkFor(deal)
+  return deal and versionLinks[deal.key]
+end
+
+-- True while a version is being searched for (Prices.lua leaves these searches out of its price refresh).
+function Gear.IsFetchingVersion()
+  return fetching ~= nil
+end
+
+local function SameItemKey(a, b)
+  return a and b and a.itemID == b.itemID and (a.itemSuffix or 0) == (b.itemSuffix or 0)
+    and (a.itemLevel or 0) == (b.itemLevel or 0)
+end
+
+local function CanFetch()
+  return watching and AuctionHouseFrame and AuctionHouseFrame:IsShown()
+    and C_AuctionHouse.IsThrottledMessageSystemReady() and not VS.Scan.IsBusy() and not VS.Shop.IsSniping()
+    and VS.Buy.GetState() ~= VS.Buy.SEARCHING
+end
+
+local function Queue(deal, first)
+  local key = deal.key
+  if not deal.suffix or not deal.itemKey or deal.via == "craft" or versionLinks[key]
+    or (tried[key] or 0) >= TRIES then
+    return false
+  end
+  if queued[key] then
+    if first then
+      for i, entry in ipairs(fetchQueue) do
+        if entry.key == key then
+          table.insert(fetchQueue, 1, table.remove(fetchQueue, i))
+          break
+        end
+      end
+    end
+    return true
+  end
+  local entry = { key = key, itemKey = deal.itemKey }
+  if first then
+    table.insert(fetchQueue, 1, entry)
+  else
+    fetchQueue[#fetchQueue + 1] = entry
+  end
+  queued[key] = true
+  return true
+end
+
+local function Pump()
+  if fetching or #fetchQueue == 0 then
+    return
+  end
+  if not CanFetch() then
+    -- busy or throttled: look again soon, while there's a reason to
+    if not retryPending and watching and AuctionHouseFrame and AuctionHouseFrame:IsShown() then
+      retryPending = true
+      C_Timer.After(1, function()
+        retryPending = false
+        Pump()
+      end)
+    end
+    return
+  end
+  local entry = table.remove(fetchQueue, 1)
+  queued[entry.key] = nil
+  if versionLinks[entry.key] then
+    return Pump()
+  end
+  tried[entry.key] = (tried[entry.key] or 0) + 1
+  fetching = entry
+  C_AuctionHouse.SendSearchQuery(entry.itemKey, { { sortOrder = Enum.AuctionHouseSortOrder.Buyout,
+    reverseSort = false } }, false)
+  C_Timer.After(SEARCH_TIMEOUT, function()
+    if fetching == entry then
+      fetching = nil -- no answer: it goes to the back of the line, if it has a try left
+      Queue({ key = entry.key, itemKey = entry.itemKey, suffix = entry.itemKey.itemSuffix })
+      Pump()
+    end
+  end)
+end
+
+-- The versions a list build shows, from the top, up to QUEUE_MAX.
+function Gear.QueueVersions(list)
+  local count = 0
+  for _, deal in ipairs(list) do
+    if count >= QUEUE_MAX then
+      break
+    end
+    if Queue(deal) then
+      count = count + 1
+    end
+  end
+  Pump()
+end
+
+local versionEvents = CreateFrame("Frame")
+VS.SafeRegister(versionEvents, "ITEM_SEARCH_RESULTS_UPDATED")
+VS.SafeRegister(versionEvents, "AUCTION_HOUSE_CLOSED")
+-- Keeps the link from any search results for a version, whoever searched: the background fetch, the Buy
+-- button (clicking a row searches for that version, even while a scan runs) or the auction house's own tabs.
+local function Keep(itemKey, count)
+  local suffix = itemKey and itemKey.itemSuffix or 0
+  if suffix == 0 then
+    return
+  end
+  local key = itemKey.itemID .. ":" .. suffix
+  if versionLinks[key] then
+    return
+  end
+  for index = 1, count do
+    local result = C_AuctionHouse.GetItemSearchResultInfo(itemKey, index)
+    if result and result.itemLink then
+      versionLinks[key] = result.itemLink
+      VS.Fire("GEAR_VERSION_LINK", key)
+      return
+    end
+  end
+end
+
+versionEvents:SetScript("OnEvent", function(_, event, itemKey)
+  if event == "AUCTION_HOUSE_CLOSED" then
+    fetching, fetchQueue = nil, {}
+    wipe(queued)
+    return
+  end
+  local count = itemKey and C_AuctionHouse.GetNumItemSearchResults(itemKey) or 0
+  Keep(itemKey, count)
+  if not fetching or not SameItemKey(itemKey, fetching.itemKey) then
+    return
+  end
+  if count == 0 and not (C_AuctionHouse.HasFullItemSearchResults
+    and C_AuctionHouse.HasFullItemSearchResults(itemKey)) then
+    return -- not in yet
+  end
+  fetching = nil
+  C_Timer.After(0.2, Pump)
+end)
 
 -- The list the Buy button works on while the Gear tab is open (see Buy.UseList).
 local function Drop(list, deal)

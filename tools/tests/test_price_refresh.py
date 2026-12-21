@@ -28,6 +28,8 @@ SCANNING, SNIPING, BUYSTATE = false, false, "idle"
 VS.Scan = { IsBusy = function() return SCANNING end }
 VS.Shop = { IsSniping = function() return SNIPING end }
 VS.Buy = { GetState = function() return BUYSTATE end }
+FETCHING = false
+VS.Gear = { IsFetchingVersion = function() return FETCHING end }
 DBCALLBACK = nil
 Auctionator = { API = { v1 = { RegisterForDBUpdate = function(_, fn) DBCALLBACK = fn end } } }
 """)
@@ -54,6 +56,10 @@ for flag, what in (("SCANNING = true", "a Profiteer scan"), ("SNIPING = true", "
     X(f"FIRED = 0; SCANNING, SNIPING, BUYSTATE = false, false, 'idle'; {flag}")
     X("Fire('COMMODITY_SEARCH_RESULTS_UPDATED'); Fire('ITEM_SEARCH_RESULTS_UPDATED'); RunTimers()")
     c.check(L("FIRED") == 0, f"{what}: its own search results don't announce")
+X("FIRED = 0; SCANNING, SNIPING, BUYSTATE, FETCHING = false, false, 'idle', true")
+X("Fire('ITEM_SEARCH_RESULTS_UPDATED'); RunTimers()")
+c.check(L("FIRED") == 0, "the Gear tab fetching a version's stats: its search results don't announce")
+X("FETCHING = false")
 X("FIRED = 0; Fire('AUCTION_HOUSE_AUCTION_CREATED'); RunTimers()")
 c.check(L("FIRED") == 1, "but an auction posted meanwhile still does")
 X("FIRED = 0; SCANNING, SNIPING, BUYSTATE = false, false, 'ready'; Fire('COMMODITY_SEARCH_RESULTS_UPDATED'); RunTimers()")

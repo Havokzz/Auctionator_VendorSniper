@@ -168,6 +168,9 @@ end
 function Methods.GenerateMenu(self)
   if self.__generator then self.__generator(self, MenuRoot()) end
 end
+-- scroll lists: the row initializer each list view is given, for a test to build and fill real rows
+INITIALIZERS = {}
+function Methods.SetElementInitializer(self, template, fn) INITIALIZERS[#INITIALIZERS + 1] = fn end
 
 function CreateFrame(kind, name, parent, template)
   local f = Fake(kind or "Frame")
@@ -327,4 +330,26 @@ function RunTimers()
     end
   end
 end
+"""
+
+
+# A GameTooltip that records what it's asked to show: TT.shown (the call that set its item: "SetHyperlink <link>",
+# "SetItemKey <id>", "SetItemByID <id>"), TT.lines ("left | right" per line), TT.hooks (HookScript), TT.item (the
+# link GetItem returns). Run after GAME and before loading the add-on's files, so their hooks land on it.
+RECORDING_TOOLTIP = r"""
+TT = { lines = {}, hooks = {} }
+local Recorder = {}
+function Recorder:SetOwner(owner) TT.lines, TT.shown, TT.owner = {}, nil, owner end
+function Recorder:GetOwner() return TT.owner end
+function Recorder:IsShown() return TT.owner ~= nil end
+function Recorder:SetHyperlink(link) TT.shown = "SetHyperlink " .. tostring(link) end
+function Recorder:SetItemKey(id) TT.shown = "SetItemKey " .. tostring(id) end
+function Recorder:SetItemByID(id) TT.shown = "SetItemByID " .. tostring(id) end
+function Recorder:AddLine(text) TT.lines[#TT.lines + 1] = tostring(text) end
+function Recorder:AddDoubleLine(l, r) TT.lines[#TT.lines + 1] = tostring(l) .. " | " .. tostring(r) end
+function Recorder:HookScript(name, fn) TT.hooks[name] = fn end
+function Recorder:GetItem() return "item", TT.item end
+function Recorder:GetName() return "GameTooltip" end
+function Recorder:IsForbidden() return false end
+GameTooltip = setmetatable(Recorder, { __index = function() return function() end end })
 """

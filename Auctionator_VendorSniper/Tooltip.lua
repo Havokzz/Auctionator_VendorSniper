@@ -43,6 +43,29 @@ local function AddUsualLine(tooltip, value, materials)
     DETAIL.r, DETAIL.g, DETAIL.b)
 end
 
+-- The disenchant value's colour (setting disenchantColor): green when the materials, after the auction house's
+-- 5% cut, are worth more than both the item's own auction price and what a vendor pays for it (buying it to
+-- disenchant profits, and disenchanting beats selling it); red when they're worth less than either; white when
+-- there's nothing to compare with, or a material has no price (the value is then too low to judge).
+local function DisenchantColor(link, value, unpriced)
+  if VS.GetSetting("disenchantColor") == false or unpriced or value <= 0 then
+    return WHITE_FONT_COLOR
+  end
+  local auction = VS.Prices.AuctionByLink(link)
+  local sellPrice = select(11, C_Item.GetItemInfo(link))
+  local best = math.max(auction or 0, sellPrice or 0)
+  if best <= 0 then
+    return WHITE_FONT_COLOR
+  end
+  local worth = math.floor(value * VS.Disenchant.AH_CUT)
+  if worth > best then
+    return GREEN_FONT_COLOR
+  elseif worth < best then
+    return RED_FONT_COLOR
+  end
+  return WHITE_FONT_COLOR
+end
+
 local function AddDisenchantLines(tooltip, link)
   if VS.GetSetting("disenchantTooltip") == false then
     return
@@ -55,7 +78,7 @@ local function AddDisenchantLines(tooltip, link)
   if unpriced and value > 0 then
     valueText = valueText .. " +?"
   end
-  tooltip:AddDoubleLine("Disenchant", WHITE_FONT_COLOR:WrapTextInColorCode(valueText),
+  tooltip:AddDoubleLine("Disenchant", DisenchantColor(link, value, unpriced):WrapTextInColorCode(valueText),
     LABEL_COLOR.r, LABEL_COLOR.g, LABEL_COLOR.b)
   for _, material in ipairs(materials) do
     local price = VS.Prices.Auction(material[1])
