@@ -12,6 +12,7 @@ local ROWS = 14
 local SEARCH_DELAY = 0.4      -- seconds after the last key before the search bar searches by itself
 local SEARCH_MIN_LETTERS = 3
 local ROW_HEIGHT = 22
+local PROFILE_MENU_ROWS = 16  -- the Profile dropdown scrolls past this many rows (its 4 actions and divider count)
 local GREY, GREEN, RED = "|cff808080", "|cff40ff40", "|cffff5050"
 
 -- A price input like the game's own: a gold, a silver and a copper box, each with its coin. Tab and Enter
@@ -329,14 +330,33 @@ function UI.CreateMaterialsTab(parent)
     GameTooltip:Show()
   end)
 
-  -- Profile: which saved list this character snipes (Shop.lua, Profiles). Pick one to switch; New, Copy,
-  -- Rename and Delete below the divider.
-  local profileDropdown = CreateFrame("DropdownButton", nil, panel, "WowStyle1DropdownTemplate")
-  profileDropdown:SetWidth(150)
-  profileDropdown:SetPoint("RIGHT", keybinds, "LEFT", -10, 0)
+  keybinds:SetScript("OnLeave", function()
+    GameTooltip:Hide()
+  end)
+
+  -- Profits: the Profits window on its Mat Sniper view (profit by day, and per sniped item)
+  local profits = UI.Button(panel, "Profits", 80, 22)
+  profits:SetPoint("RIGHT", keybinds, "LEFT", -6, 0)
+  profits:SetScript("OnClick", function()
+    UI.ToggleProfits("sniper")
+  end)
+  profits:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
+    GameTooltip:SetText("Profits")
+    GameTooltip:AddLine("What your snipes earned: a rough profit by day, with a graph, and the profit per sniped"
+      .. " item. Vendor Deals' profits are a button away in the same window.", 1, 1, 1, true)
+    GameTooltip:Show()
+  end)
+  profits:SetScript("OnLeave", GameTooltip_Hide)
+
+  -- Profile: which saved list this character snipes (Shop.lua, Profiles). New, Copy, Rename and Delete at the
+  -- top, then the profiles to switch between. Between the search bar and the Profits button, as wide as the gap.
   local profileLabel = UI.Text(panel, "GameFontNormalSmall")
-  profileLabel:SetPoint("RIGHT", profileDropdown, "LEFT", -6, 0)
+  profileLabel:SetPoint("LEFT", search, "RIGHT", 14, 0)
   profileLabel:SetText("Profile:")
+  local profileDropdown = CreateFrame("DropdownButton", nil, panel, "WowStyle1DropdownTemplate")
+  profileDropdown:SetPoint("LEFT", profileLabel, "RIGHT", 6, 0)
+  profileDropdown:SetPoint("RIGHT", profits, "LEFT", -12, 0)
   local function Done(ok, why)
     if not ok and why then
       VS.Print(why)
@@ -349,14 +369,6 @@ function UI.CreateMaterialsTab(parent)
   end
   profileDropdown:SetupMenu(function(_, root)
     local names = Shop.GetProfiles()
-    for _, name in ipairs(names) do
-      root:CreateRadio(name, function()
-        return Shop.GetProfile() == name
-      end, function()
-        Done(Shop.SetProfile(name))
-      end)
-    end
-    root:CreateDivider()
     root:CreateButton("New profile...", function()
       AskName("New profile", "An empty list, for this character to snipe from now on.",
         Shop.FreeProfileName("New profile"), "Create", function(text)
@@ -389,6 +401,18 @@ function UI.CreateMaterialsTab(parent)
     if #names < 2 then
       delete:SetEnabled(false) -- the last profile stays
     end
+    root:CreateDivider()
+    for _, name in ipairs(names) do
+      root:CreateRadio(name, function()
+        return Shop.GetProfile() == name
+      end, function()
+        Done(Shop.SetProfile(name))
+      end)
+    end
+    -- a long list scrolls rather than running off the screen; it opens at the top, where the actions are
+    if #names + 5 > PROFILE_MENU_ROWS and root.SetScrollMode then
+      root:SetScrollMode(PROFILE_MENU_ROWS * 20)
+    end
   end)
   profileDropdown:HookScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
@@ -401,31 +425,6 @@ function UI.CreateMaterialsTab(parent)
     GameTooltip:Show()
   end)
   profileDropdown:HookScript("OnLeave", GameTooltip_Hide)
-  keybinds:SetScript("OnLeave", function()
-    GameTooltip:Hide()
-  end)
-
-  -- Profits: the Profits window on its Mat Sniper view (profit by day, and per sniped item)
-  local profits = UI.Button(panel, "Profits", 80, 22)
-  profits:SetPoint("RIGHT", keybinds, "LEFT", -6, 0)
-  profits:SetScript("OnClick", function()
-    UI.ToggleProfits("sniper")
-  end)
-  profits:SetScript("OnEnter", function(self)
-    GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
-    GameTooltip:SetText("Profits")
-    GameTooltip:AddLine("What your snipes earned: a rough profit by day, with a graph, and the profit per sniped"
-      .. " item. Vendor Deals' profits are a button away in the same window.", 1, 1, 1, true)
-    GameTooltip:Show()
-  end)
-  profits:SetScript("OnLeave", GameTooltip_Hide)
-
-  local help = UI.Text(panel, "GameFontHighlightSmall")
-  help:SetPoint("LEFT", search, "RIGHT", 16, 0)
-  help:SetPoint("RIGHT", profits, "LEFT", -10, 0)
-  help:SetWordWrap(true)
-  -- short: two lines fit between the search bar and the Profits button
-  help:SetText("Start sniping, then press the button or the Buy key when something is at your price.")
 
   -- headers and rows --------------------------------------------------------------------------------
   local headers = {
@@ -443,7 +442,11 @@ function UI.CreateMaterialsTab(parent)
   UI.Background(listArea, 0, 0, 0, 0.3)
   local emptyText = UI.Text(listArea, "GameFontDisable", "CENTER")
   emptyText:SetPoint("CENTER")
-  emptyText:SetText("Add the materials you want to snipe with the search bar above, then set a price for each.")
+  -- the how-to that sat beside the search bar until the Profile dropdown took its place (also the Start button's
+  -- tooltip)
+  emptyText:SetText("Add the materials you want to snipe with the search bar above, then set a price for each.\n"
+    .. "Start sniping, then press the button or the Buy key when something is at your price.")
+  emptyText:SetSpacing(4)
 
   local offset = 0
   local rows = {}
@@ -599,6 +602,17 @@ function UI.CreateMaterialsTab(parent)
       Shop.Release()
     end
   end)
+  button:SetScript("OnEnter", function(self)
+    if Shop.GetStep() ~= Shop.IDLE then
+      return -- while sniping the button's own text says what a press does
+    end
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:SetText("Start sniping")
+    GameTooltip:AddLine("Your ticked items are checked over and over. When one is at your price this button turns"
+      .. " into Buy: press it, or the Buy key, to buy.", 1, 1, 1, true)
+    GameTooltip:Show()
+  end)
+  button:SetScript("OnLeave", GameTooltip_Hide)
   local stop = UI.Button(panel, "Stop sniping", 110, 32)
   stop:SetPoint("LEFT", button, "RIGHT", 8, 0)
   stop:SetScript("OnClick", function()
