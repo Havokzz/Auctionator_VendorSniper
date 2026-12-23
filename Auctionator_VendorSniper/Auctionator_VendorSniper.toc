@@ -51,3 +51,4 @@ UI\ProfitsWindow.lua
 UI\Tabs.lua
 UI\Options.lua
 UI\Bindings.lua
+API.lua

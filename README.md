@@ -141,6 +141,10 @@ Everything can be changed in **Options > AddOns > Auctionator: Profiteer**, or w
 
 ![The options page](https://raw.githubusercontent.com/Havokzz/Auctionator_VendorSniper/main/media/screenshots/options.png)
 
+## For add-on authors
+
+Other add-ons can read merchant prices, sell rates, disenchant values and risks, and crafting costs from Profiteer. See the [API documentation](https://github.com/Havokzz/Auctionator_VendorSniper/blob/main/API.md).
+
 ---
 
 This add-on is not affiliated with or endorsed by the authors of Auctionator. All Rights Reserved.

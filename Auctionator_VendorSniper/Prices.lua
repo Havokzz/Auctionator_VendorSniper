@@ -105,7 +105,7 @@ end
 -- (gold-priced items only), updated whenever a merchant window is open, and which merchant and where:
 -- VendorSniperDB.vendorWhere[itemID]["Name-Realm"] = "Merchant, Zone". A character keeps its cheapest
 -- merchant's price: another merchant's replaces it only when cheaper; the same merchant's always does (a
--- price that changed).
+-- price that changed). MERCHANT_PRICES_CHANGED fires when any of it changed.
 local function RecordMerchant()
   local key = VS.Recipes.CharacterKey()
   VendorSniperDB.vendorPrices = VendorSniperDB.vendorPrices or {}
@@ -113,6 +113,7 @@ local function RecordMerchant()
   local prices, wheres = VendorSniperDB.vendorPrices, VendorSniperDB.vendorWhere
   local merchant, zone = UnitName("npc"), GetRealZoneText()
   local here = merchant and ((zone and zone ~= "") and (merchant .. ", " .. zone) or merchant) or nil
+  local changed = false
   for index = 1, GetMerchantNumItems() do
     local itemID = GetMerchantItemID(index)
     local price, stack, extended
@@ -129,11 +130,15 @@ local function RecordMerchant()
       local old = prices[itemID][key]
       local oldWhere = wheres[itemID] and wheres[itemID][key]
       if not old or each <= old or (here and oldWhere == here) then
+        changed = changed or each ~= old or here ~= oldWhere
         prices[itemID][key] = each
         wheres[itemID] = wheres[itemID] or {}
         wheres[itemID][key] = here
       end
     end
+  end
+  if changed then
+    VS.Fire("MERCHANT_PRICES_CHANGED")
   end
 end
 

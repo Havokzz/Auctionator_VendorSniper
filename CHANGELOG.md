@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- For add-on authors: an API to read Profiteer's merchant prices, sell rates, disenchant values and crafting costs.
+
 ## 2.11.0
 
 - Mat Sniper: profiles, saved lists to switch between (Profile dropdown or /vsnipe profile); your list becomes Default.
