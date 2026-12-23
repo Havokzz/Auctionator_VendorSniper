@@ -13,9 +13,10 @@ local _, VS = ...
 -- A pouch is random below that; turn-ins have given 72-90% of the top (Expert: 2g 06s and 2g 29s after the
 -- hotfix, 72s and 88s of 1 gold before), so the coin is counted at 80% of the top.
 --
--- The guide names the crafted item but not its item ID, so it's learned in game by name: from the item cache
--- (an Update prices scan loads every item on sale) and from recipes you know; learned IDs are kept in
--- VendorSniperDB.writItems[name].
+-- The orders are kept by the crafted item's English name, as the guide writes it. That name is only a key into
+-- the tables below: what's shown and searched is the item's name from the game, by its ID, in the player's
+-- language. Every order's item has its ID in KNOWN_ITEMS. One added without an ID is looked for by name, which
+-- only works on an English client; IDs found are kept in VendorSniperDB.writItems[name].
 
 VS.Writs = {}
 local Writs = VS.Writs
@@ -155,8 +156,13 @@ local ORDERS = {
 
 -- The crafted items' IDs, as matched in game (Dec 2026): looked up first, before the saved ones and the
 -- lookups by name. Forever uses today's names: "Elixir of Defense" is 8951 (3389 is now "Elixir of Lesser
--- Defense").
+-- Defense"). The first four are spelled differently in game or couldn't be matched: they're from the orders'
+-- quests on Wowhead Forever, which link the item.
 local KNOWN_ITEMS = {
+  ["Pearl-Handled Dagger"] = 5540, -- "Pearl-handled Dagger" in game
+  ["Craftsman's Monocle"] = 4393,
+  ["Gyromatic Micro-Adjuster"] = 10498, -- "Gyromatic Micro-Adjustor" in game
+  ["Potion of Demonslaying"] = 9224, -- "Potion of Demon Slaying" in game
   ["Elixir of Lesser Agility"] = 3390,
   ["Shadow Goggles"] = 4373,
   ["Heavy Quiver"] = 7371,
@@ -275,19 +281,12 @@ local KNOWN_ITEMS = {
   ["Dark Iron Bomb"] = 16005,
 }
 
--- Likely IDs for the items not matched in game yet (from the original game's item list): each is checked by
--- name before it's used, so a wrong one is simply never taken.
-local GUESSES = {
-  ["Craftsman's Monocle"] = { 10545, 10546 },
-  ["Gyromatic Micro-Adjuster"] = { 10498 },
-  ["Pearl-Handled Dagger"] = { 5540 }, -- "Pearl-handled Dagger" in game
-}
-
--- Every order item, so the tab can ask the game to load them (their names and icons).
-function Writs.OrderIDs()
+-- Every order and the item it asks for, so the tab can ask the game to load them (their names and icons).
+function Writs.ItemsToLoad()
   local ids = {}
   for _, order in ipairs(ORDERS) do
     ids[#ids + 1] = order[1]
+    ids[#ids + 1] = KNOWN_ITEMS[order[2]]
   end
   return ids
 end
@@ -305,16 +304,6 @@ local function ItemID(name)
   end
   local _, link = C_Item.GetItemInfo(name)
   local id = link and C_Item.GetItemInfoInstant(link)
-  if not id then
-    -- a likely ID, taken only when the game gives it exactly this name (an unloaded one is asked for, and the
-    -- tab refreshes when it arrives)
-    for _, guess in ipairs(GUESSES[name] or {}) do
-      if (C_Item.GetItemInfo(guess) or ""):lower() == name:lower() then
-        id = guess
-        break
-      end
-    end
-  end
   if id then
     VendorSniperDB.writItems[name] = id
   end
@@ -468,11 +457,12 @@ local QUEST_IDS = {
 
 local IsQuestDone = (C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted) or IsQuestFlaggedCompleted
 
--- One row per order: { orderID, name (the crafted item), itemID (or nil), tier, tierLabel, rep, coin,
--- customer, zone, amount, order (the order's auction price, or nil), age, item (the cheapest way to get the
--- crafted items, all of them, or nil), via ("AH", "vendor" or "craft"), cost (order + items - coin), perRep,
--- ownPerRep (the same for an order you already have: items - coin), questID, done (this character has done
--- the order) }. Sorted by perRep, then ownPerRep; orders already done go last.
+-- One row per order: { orderID, name (the crafted item's, as the game gives it; English until it has loaded),
+-- itemID (or nil), tier, tierLabel, rep, coin, customer, zone, amount, order (the order's auction price, or
+-- nil), age, item (the cheapest way to get the crafted items, all of them, or nil), via ("AH", "vendor" or
+-- "craft"), cost (order + items - coin), perRep, ownPerRep (the same for an order you already have: items -
+-- coin), questID, done (this character has done the order) }. Sorted by perRep, then ownPerRep; orders already
+-- done go last.
 function Writs.GetRows()
   local crafts = CraftCosts()
   pcall(LearnFromAuctionator)
@@ -484,10 +474,11 @@ function Writs.GetRows()
       coin = tier.coin, customer = order[4], zone = order[5], amount = order[6] or 1,
       order = VS.Prices.Auction(order[1]), age = VS.Prices.AgeDays(order[1]),
     }
-    row.questID = QUEST_IDS[row.name]
+    row.questID = QUEST_IDS[order[2]]
     row.done = row.questID and IsQuestDone and IsQuestDone(row.questID) or false
-    row.itemID = ItemID(row.name)
+    row.itemID = ItemID(order[2])
     if row.itemID then
+      row.name = C_Item.GetItemInfo(row.itemID) or row.name
       local price, source = VS.Prices.Cheapest(row.itemID)
       if not price then
         -- gear: Auctionator prices it per item level, which the item's link finds and its ID may not
@@ -546,13 +537,22 @@ function Writs.Search(row)
     VS.Print("Auctionator's search isn't available.")
     return
   end
-  local terms = {}
+  -- the names must be the game's own (the auction house is searched in the player's language), so nothing is
+  -- searched until they've loaded
+  local searchItem = row.itemID and row.via ~= "vendor"
   local orderName = C_Item.GetItemInfo(row.orderID)
-  if orderName then
-    terms[1] = { searchString = orderName, isExact = true }
+  local itemName = searchItem and C_Item.GetItemInfo(row.itemID)
+  if not orderName or (searchItem and not itemName) then
+    C_Item.RequestLoadItemDataByID(row.orderID)
+    if searchItem then
+      C_Item.RequestLoadItemDataByID(row.itemID)
+    end
+    VS.Print("the names of this order's items are still loading: click again in a moment.")
+    return
   end
-  if row.via ~= "vendor" then
-    terms[#terms + 1] = { searchString = row.name, isExact = true, quantity = row.amount }
+  local terms = { { searchString = orderName, isExact = true } }
+  if itemName then
+    terms[2] = { searchString = itemName, isExact = true, quantity = row.amount }
   end
   local ok, err = pcall(api.MultiSearchAdvanced, VS.callerID, terms)
   if not ok then

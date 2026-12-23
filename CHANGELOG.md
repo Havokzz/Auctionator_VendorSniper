@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: the Writs tab showed and searched its items by their English names in other languages.
+- Fixed: the Writs tab never found the items for the Gyromatic Micro-Adjuster and Potion of Demonslaying orders.
+
 ## 2.12.0
 
 - For add-on authors: an API to read Profiteer's merchant prices, sell rates, disenchant values and crafting costs.

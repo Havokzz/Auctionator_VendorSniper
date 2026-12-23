@@ -19,7 +19,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 def run(label, args, cwd):
     started = time.time()
     result = subprocess.run([sys.executable] + args, cwd=cwd, capture_output=True, text=True, encoding="utf-8",
-                            errors="replace")
+                            errors="replace", env={**os.environ, "PYTHONIOENCODING": "utf-8"})
     seconds = time.time() - started
     output = (result.stdout + result.stderr).strip()
     lines = output.splitlines()
@@ -34,6 +34,8 @@ def run(label, args, cwd):
 
 
 def main():
+    # a Windows console may not have every character a failing test prints (item names in other languages)
+    sys.stdout.reconfigure(errors="replace")
     only = sys.argv[1] if len(sys.argv) > 1 else ""
     results = []
     if not only:

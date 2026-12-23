@@ -348,7 +348,7 @@ function UI.CreateWritsTab(parent)
   panel:SetScript("OnEvent", RefreshSoon)
 
   panel:SetScript("OnShow", function()
-    for _, itemID in ipairs(Writs.OrderIDs()) do
+    for _, itemID in ipairs(Writs.ItemsToLoad()) do
       if C_Item.RequestLoadItemDataByID and not C_Item.GetItemInfo(itemID) then
         C_Item.RequestLoadItemDataByID(itemID)
       end
