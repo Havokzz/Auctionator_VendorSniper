@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.12.0
 
 - For add-on authors: an API to read Profiteer's merchant prices, sell rates, disenchant values and crafting costs.
 
