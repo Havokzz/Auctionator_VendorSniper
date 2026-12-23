@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Fixed: the Writs tab showed and searched its items by their English names in other languages.
+- Fixed: the Writs tab showed and searched its items by their English names in other languages (thanks Manikoul).
 - Fixed: the Writs tab never found the items for the Gyromatic Micro-Adjuster and Potion of Demonslaying orders.
 
 ## 2.12.0
