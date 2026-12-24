@@ -131,13 +131,13 @@ end
 
 -- An item's link, for a random-suffix version that version's (its stats are in the suffix). Nil while the game
 -- hasn't loaded it: the plain item's link would have none of the version's stats.
-local function VersionLink(itemID, suffix)
+local function VersionLink(itemID, suffix, info)
   if suffix then
     local _, link = GetItemInfo(("item:%d::::::%d"):format(itemID, suffix))
     return link
   end
   local _, link = GetItemInfo(itemID)
-  return link
+  return link or info.link
 end
 
 local function ByFLB(api, link, usableNow)
@@ -212,7 +212,7 @@ end
 -- usableNow: this character can wear it once it reaches its level (no skill
 -- to learn first).
 local function UpgradeNow(itemID, suffix, info, usableNow)
-  local link = VersionLink(itemID, suffix)
+  local link = VersionLink(itemID, suffix, info)
   local api = FLB()
   if api then
     if not link then
@@ -466,14 +466,15 @@ local function SlotText(equipLoc, classID, subclassID, subType)
 end
 
 -- What never changes about an item, looked up once: false when it isn't wearable gear with a vendor price,
--- nil while the client hasn't loaded it.
+-- nil while the client hasn't loaded it. A scan loads more items than the client's cache holds, so each one is
+-- looked up as it loads (SCAN_ITEM): by the end of the scan it may be gone again.
 local static = {}
 local function Static(itemID)
   local known = static[itemID]
   if known ~= nil then
     return known
   end
-  local name, _, quality, itemLevel, reqLevel, _, subType, _, equipLoc, _, sellPrice, classID, subclassID =
+  local name, link, quality, itemLevel, reqLevel, _, subType, _, equipLoc, _, sellPrice, classID, subclassID =
     GetItemInfo(itemID)
   if not name then
     return nil
@@ -485,10 +486,12 @@ local function Static(itemID)
     return false
   end
   known = { classID = classID, subclassID = subclassID, equipLoc = equipLoc, reqLevel = reqLevel or 0,
-    itemLevel = itemLevel or 0, sellPrice = sellPrice, slot = SlotText(equipLoc, classID, subclassID, subType) }
+    itemLevel = itemLevel or 0, sellPrice = sellPrice, slot = SlotText(equipLoc, classID, subclassID, subType),
+    name = name, link = link, quality = quality }
   static[itemID] = known
   return known
 end
+VS.On("SCAN_ITEM", Static)
 
 -- Gear your characters can craft, in the level range: itemID -> { cost (per item), crafter, profession,
 -- output, name, reagents }, the cheapest crafter for each (this character first when it costs the same).
@@ -539,8 +542,7 @@ end
 local function CraftDeal(itemID, info, craft, maxPay, usable, onSale)
   local deal = craftDeals[itemID] or { itemID = itemID }
   local name, link, quality = GetItemInfo(itemID)
-  deal.name, deal.link = name or craft.name or deal.name or ("item " .. itemID), link or deal.link
-  deal.quality = quality or deal.quality
+  deal.name, deal.link, deal.quality = name or info.name, link or info.link, quality or info.quality
   deal.icon = C_Item.GetItemIconByID(itemID)
   deal.sellPrice, deal.worth, deal.value = info.sellPrice, info.sellPrice, maxPay
   deal.price, deal.onSale, deal.profit = craft.cost, onSale or 0, info.sellPrice - craft.cost
@@ -584,6 +586,9 @@ function Gear.Rebuild(replaced)
         return
       end
       local name, link, quality = GetItemInfo(itemID)
+      if not name then
+        name, link, quality = info.name, info.link, info.quality -- it left the client's cache
+      end
       local suffixName, fullName
       if suffix then
         suffixName, fullName = SuffixName(key, version.itemKey, name)
@@ -609,9 +614,7 @@ function Gear.Rebuild(replaced)
       if deal.price ~= price then
         deal.buyUnits, deal.totalProfit = nil, nil
       end
-      -- the item can leave the client's cache (a scan loads thousands): keep the name it had
-      deal.itemKey, deal.link, deal.quality = version.itemKey, link or deal.link, quality or deal.quality
-      deal.name = name or deal.name or fullName or ("item " .. itemID)
+      deal.itemKey, deal.link, deal.quality, deal.name = version.itemKey, link, quality, name
       deal.suffix, deal.suffixName, deal.keyName, deal.exactKey = suffix, suffixName, fullName, suffix ~= nil
       deal.icon = C_Item.GetItemIconByID(itemID)
       deal.sellPrice, deal.worth, deal.value = info.sellPrice, info.sellPrice, maxPay
@@ -774,7 +777,7 @@ function Gear.Report(filter)
     local item = scan.items[itemID]
     local info = item and Static(itemID)
     if info and info.reqLevel >= from and info.reqLevel <= to then
-      local name = GetItemInfo(itemID)
+      local name = GetItemInfo(itemID) or info.name
       if filter ~= "" then
         if info.slot:lower():find(filter, 1, true) then
           if item.versions then

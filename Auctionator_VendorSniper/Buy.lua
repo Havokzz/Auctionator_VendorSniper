@@ -16,7 +16,7 @@ local _, VS = ...
 -- Once it's sold out at that price (or nothing below vendor price is left, and the deal is removed), the
 -- deal that takes its place in the list is selected and searched.
 -- "Vendor price" here is the deal's value: what a vendor pays or what disenchanting is worth, as the deal
--- source setting says (see Disenchant.DealValue).
+-- source setting says (see Disenchant.WorthOf).
 
 VS.Buy = {}
 local Buy = VS.Buy

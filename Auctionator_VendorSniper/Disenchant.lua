@@ -355,20 +355,8 @@ function Disenchant.TooRisky(outcomes, price)
   return limit < 100 and Disenchant.LossChance(outcomes, price) * 100 > limit + 1e-6
 end
 
--- What one unit of an item is worth to the sniper: value, how it's earned ("vendor" or "disenchant"),
--- vendor sell price, max stack size. What counts depends on the "dealSource" setting (see WorthOf). nil while
--- the item isn't loaded.
--- priceOf prices the disenchant materials (see GetValue).
-function Disenchant.DealValue(item, priceOf)
-  local sellPrice, maxStack = VS.ItemData.GetSellInfo(item)
-  if not sellPrice then
-    return nil
-  end
-  local value, via = Disenchant.WorthOf(sellPrice, item, priceOf)
-  return value, via, sellPrice, maxStack
-end
-
--- The same from a known vendor sell price and the item (or its materials, see MaterialsOf): value, via.
+-- What one item is worth to the deal source setting, and how, from its vendor sell price and the item (or its
+-- materials, see MaterialsOf): value, via.
 -- "vendor": the vendor price. "both": the vendor price, or the disenchant value (after the auction house cut)
 -- when that's more. "disenchant": always the disenchant value, even below the vendor price; 0 when the item
 -- can't be disenchanted or its materials have no price, so it never makes a profit.

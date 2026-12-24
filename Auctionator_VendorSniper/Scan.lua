@@ -24,6 +24,7 @@ local Scan = VS.Scan
 local ItemData = VS.ItemData
 
 local LOAD_TIMEOUT = 60    -- seconds to wait for item data (vendor prices) before skipping the rest
+local NAME_TIMEOUT = 10    -- the same for the names of deals in the list
 local STALL_TIMEOUT = 30   -- seconds without a new page before the scan is given up
 local NUDGE_AFTER = 4      -- seconds without a new page before the next page is asked for again
 local THROTTLE_RETRY = 0.25
@@ -309,6 +310,27 @@ end
 
 local publishPending = false
 
+-- What a deal needs to know about an item, kept from the first time the client has it loaded: itemID ->
+-- { sellPrice, maxStack, materials (what it disenchants into, or nil) }. None of it ever changes. The client's
+-- cache holds only so many items and a scan loads thousands, so an item can have left it again by the final
+-- pass; those were skipped without a word, and came back when a setting was changed.
+local facts = {}
+
+-- An item's facts, or nil while it has never been loaded.
+local function Remember(itemID)
+  local known = facts[itemID]
+  if not known then
+    local sellPrice, maxStack = ItemData.GetSellInfo(itemID)
+    if not sellPrice then
+      return nil
+    end
+    known = { sellPrice = sellPrice, maxStack = maxStack, materials = VS.Disenchant.GetMaterials(itemID) }
+    facts[itemID] = known
+    VS.Fire("SCAN_ITEM", itemID) -- loaded right now: the Gear tab keeps what it needs too
+  end
+  return known
+end
+
 NewScan = function()
   local scan = {
     items = {},   -- itemID -> { itemKey, price = cheapest per unit, onSale }
@@ -364,22 +386,16 @@ local function AddResult(scan, result)
   return itemID
 end
 
--- Creates, updates or drops the deal for one item. False while its vendor price isn't loaded.
--- An item's value comes from the deal source setting: its vendor price, its disenchant value, or the higher.
+-- Creates, updates or drops the deal for one item. False while its vendor price has never been loaded.
+-- An item's value comes from the deal source setting: its vendor price, its disenchant value, or the higher,
+-- always at this scan's prices.
 local function CheckItem(scan, itemID, minProfit)
-  local value, via, sellPrice, maxStack = VS.Disenchant.DealValue(itemID, scan.priceOf)
-  local known = scan.deals[itemID]
-  local materials = VS.Disenchant.GetMaterials(itemID) or (known and known.materials)
-  if not value then
-    -- The item's data can leave the client's cache during or after the scan (it holds only so many items).
-    -- Its vendor price and what it disenchants into never change, so a deal that kept them is valued again
-    -- at this scan's prices. (Keeping its old value would leave one priced from the first pages only.)
-    if not known or not known.sellPrice then
-      return false
-    end
-    sellPrice = known.sellPrice
-    value, via = VS.Disenchant.WorthOf(sellPrice, materials, scan.priceOf)
+  local fact = Remember(itemID)
+  if not fact then
+    return false
   end
+  local sellPrice, maxStack, materials = fact.sellPrice, fact.maxStack, fact.materials
+  local value, via = VS.Disenchant.WorthOf(sellPrice, materials, scan.priceOf)
   local item = scan.items[itemID]
   -- every possible disenchant result: gives the risk of a loss. Above the "Max disenchant risk" option, the
   -- item counts at its vendor price instead, or is dropped when only disenchant deals are wanted.
@@ -403,7 +419,7 @@ local function CheckItem(scan, itemID, minProfit)
     scan.deals[itemID] = nil
     return true
   end
-  local deal = known
+  local deal = scan.deals[itemID]
   if not deal then
     deal = VS.dealsByItem and VS.dealsByItem[itemID] or { itemID = itemID }
     scan.deals[itemID] = deal
@@ -412,7 +428,7 @@ local function CheckItem(scan, itemID, minProfit)
   deal.itemKey = item.itemKey
   deal.name = name or deal.name or ("item:" .. itemID)
   deal.link = link or deal.link
-  deal.quality = quality
+  deal.quality = quality or deal.quality
   deal.icon = C_Item.GetItemIconByID(itemID)
   deal.sellPrice = sellPrice           -- what a vendor pays
   deal.materials = materials           -- what it disenchants into (Disenchant.GetMaterials), or nil
@@ -430,6 +446,38 @@ local function CheckItem(scan, itemID, minProfit)
   deal.risk = outcomes and VS.Disenchant.LossChance(outcomes, item.price) or nil -- chance one is a loss
   deal.riskForAllKey = nil             -- the list's tooltip works out the risk for all units again
   return true
+end
+
+-- A deal found from its remembered facts can be out of the client's cache, so its name is loaded for the list.
+local naming = {} -- itemID -> true while its name loads
+local function LoadNames(deals)
+  local unnamed = {}
+  for _, deal in ipairs(deals) do
+    if not deal.link and not naming[deal.itemID] then
+      naming[deal.itemID] = true
+      unnamed[#unnamed + 1] = deal.itemID
+    end
+  end
+  if #unnamed == 0 then
+    return
+  end
+  local named = false
+  local function Name(itemID)
+    local deal = VS.dealsByItem and VS.dealsByItem[itemID]
+    local name, link, quality = C_Item.GetItemInfo(itemID)
+    if deal and link then
+      deal.name, deal.link, deal.quality, named = name, link, quality, true
+    end
+  end
+  ItemData.LoadMany(unnamed, NAME_TIMEOUT, function()
+    for _, itemID in ipairs(unnamed) do
+      naming[itemID] = nil
+      Name(itemID)
+    end
+    if named then
+      VS.Fire("DEALS_CHANGED")
+    end
+  end, Name)
 end
 
 -- Shows the scan's current deals in the list. replaced = the buy flow should start over from the top deal.
@@ -456,6 +504,7 @@ local function Publish(scan, replaced, keepUnseen)
   VS.deals = deals
   VS.dealsByItem = byItem
   VS.Fire("DEALS_CHANGED", replaced)
+  LoadNames(deals)
 end
 
 -- At most twice a second while pages arrive.
@@ -486,11 +535,11 @@ local function AddPage(results)
 end
 
 -- The final pass over the complete results.
-local function Evaluate(id, scan, missing)
+local function Evaluate(id, scan)
   local order = scan.order
   SetState(Scan.EVALUATING, 0, #order)
   local minProfit = math.max(1, VS.GetSetting("minItemProfit"))
-  local position = 0
+  local position, skipped = 0, 0
   local function Step()
     if id ~= scanId then
       return
@@ -498,7 +547,9 @@ local function Evaluate(id, scan, missing)
     local deadline = debugprofilestop() + SLICE_MS
     while position < #order do
       position = position + 1
-      CheckItem(scan, order[position], minProfit)
+      if not CheckItem(scan, order[position], minProfit) then
+        skipped = skipped + 1
+      end
       if debugprofilestop() > deadline then
         break
       end
@@ -517,8 +568,8 @@ local function Evaluate(id, scan, missing)
     SetState(Scan.IDLE)
     VS.Print("scan done in %ds: %d items on sale, %d of them below vendor price.", seconds, #order, #VS.deals)
     VS.Fire("SCAN_DONE") -- Auctionator has new prices too
-    if missing > 0 then
-      VS.Print("%d items never loaded their vendor price and were skipped.", missing)
+    if skipped > 0 then
+      VS.Print("%d items never loaded their vendor price and were skipped.", skipped)
     end
   end
   Step()
@@ -548,11 +599,14 @@ local function ReadResults()
   end
   -- everything needed is copied out; the auction house may close from here on
   SetState(Scan.LOADING)
-  loadBatch = ItemData.LoadMany(scan.order, LOAD_TIMEOUT, function(missing)
+  for _, itemID in ipairs(scan.order) do
+    Remember(itemID) -- while it's still loaded: the batch below may push it out
+  end
+  loadBatch = ItemData.LoadMany(scan.order, LOAD_TIMEOUT, function()
     if id == scanId then
-      Evaluate(id, scan, missing)
+      Evaluate(id, scan)
     end
-  end)
+  end, Remember)
 end
 
 -- The scan's results, for other lists built from it (the Gear tab): the last complete scan, or the one
@@ -655,7 +709,7 @@ VS.On("SETTINGS_CHANGED", function(key, value)
   end
   local scan, before = lastScan, #VS.deals
   local minProfit = math.max(1, VS.GetSetting("minItemProfit"))
-  -- items whose data left the client's cache can't be checked yet: load them, then check them again
+  -- items that never loaded during the scan can't be checked yet: load them, then check them again
   local unloaded = {}
   for _, itemID in ipairs(scan.order) do
     if not CheckItem(scan, itemID, minProfit) then
@@ -672,7 +726,7 @@ VS.On("SETTINGS_CHANGED", function(key, value)
     Report()
     return
   end
-  ItemData.LoadMany(unloaded, LOAD_TIMEOUT, function(missing)
+  ItemData.LoadMany(unloaded, LOAD_TIMEOUT, function()
     if scan ~= lastScan then
       return -- a new scan replaced it
     end
@@ -682,7 +736,7 @@ VS.On("SETTINGS_CHANGED", function(key, value)
     end
     Publish(scan)
     Report()
-  end)
+  end, Remember)
 end)
 
 -- Events -----------------------------------------------------------------------------------------

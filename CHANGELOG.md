@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: Vendor Deals scans could miss deals, which only showed up after changing a setting such as Min profit.
+- Fixed: the Gear tab could be missing gear for a while after a scan.
+
 ## 2.12.1
 
 - Fixed: the Writs tab showed and searched its items by their English names in other languages (thanks Manikoul).

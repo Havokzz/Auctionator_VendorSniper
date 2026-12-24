@@ -52,8 +52,9 @@ function VS.Print() end
 function VS.Debug() end
 function VS.SafeRegister(f, e) f:RegisterEvent(e) end
 SELL = { [1] = 50, [2] = 40, [3] = 30, [4] = 60 }
-VS.ItemData = { LoadMany = function(list, t, cb) cb(0); return {} end, GetProgress = function() return 0, 0 end }
-VS.Disenchant = { DealValue = function(id) return SELL[id], "vendor", SELL[id], 1 end,
+VS.ItemData = { LoadMany = function(list, t, cb) cb(0); return {} end, GetProgress = function() return 0, 0 end,
+  GetSellInfo = function(id) return SELL[id], 1 end }
+VS.Disenchant = { WorthOf = function(sellPrice) return sellPrice, "vendor" end,
   GetMaterials = function() end, TooRisky = function() return false end, LossChance = function() end }
 VS.AutoSell = { VendorsRefuse = function() return false end }
 """)

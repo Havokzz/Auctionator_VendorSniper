@@ -40,6 +40,9 @@ local function Loaded(batch, itemID)
   if batch.pending[itemID] then
     batch.pending[itemID] = nil
     batch.waiting = batch.waiting - 1
+    if batch.onLoaded then
+      batch.onLoaded(itemID)
+    end
   end
 end
 
@@ -57,9 +60,10 @@ events:SetScript("OnEvent", function(_, _, itemID)
 end)
 
 -- Loads the given itemIDs, then calls onDone(missing) with the number that never loaded within
--- timeoutSeconds. Returns the batch, for GetProgress and Cancel.
-function ItemData.LoadMany(itemIDs, timeoutSeconds, onDone)
-  local batch = { pending = {}, waiting = 0, onDone = onDone }
+-- timeoutSeconds. Returns the batch, for GetProgress and Cancel. onLoaded(itemID), optional, runs as each one
+-- loads: in a big batch the first can leave the client's cache again before the last is in.
+function ItemData.LoadMany(itemIDs, timeoutSeconds, onDone, onLoaded)
+  local batch = { pending = {}, waiting = 0, onDone = onDone, onLoaded = onLoaded }
   for _, itemID in ipairs(itemIDs) do
     if not batch.pending[itemID] and ItemData.GetSellInfo(itemID) == nil then
       batch.pending[itemID] = true
