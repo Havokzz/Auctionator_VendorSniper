@@ -123,7 +123,7 @@ Ranks the Darkmoon Faire turn-in items by gold per ticket, so you know the cheap
 
 ## Tooltips
 
-- **Disenchant value** of gear, with each material, its chance and its auction price.
+- **Disenchant value** of gear, with each material, its chance and its auction price. Each line is green when that result is worth more than selling the item, red when it's worth less, and orange when it depends on how many you get.
 - **Item counts on your characters**: how many each of your characters has in bags, bank and mail.
 - **Merchant price**: what a merchant charges for the item, and whether the auction house is cheaper. Auctionator's own Vendor line is what a merchant pays you. Shows for items you've seen at a merchant. Each character remembers its own merchant prices, since reputation discounts differ: the cheapest is used, here and in crafting costs, with the character who gets it.
 - **Your sell rate**: how much of what you put up for auction actually sold, for example "80% (8 of 10 sold)". It's counted from the auction house's mail when you visit a mailbox: sold and expired auctions count, cancelled ones don't. The Crafting tab shows it too, in its **Sold** column, so a profitable craft that rarely sells stands out.

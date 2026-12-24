@@ -1,7 +1,8 @@
 """Loads the whole add-on and runs the real item tooltip hook on gear: the "Disenchant" value is green when its
 materials, after the auction house's 5% cut, are worth more than both the item's own auction price and its vendor
 price; red when they're worth less than either; white with nothing to compare, a material without a price, or the
-"Colour the disenchant value" option off."""
+"Colour the disenchant value" option off. Each material's line and the "Usually" line are coloured the same way, and
+orange when it depends on how many come out."""
 from harness import ADDON_NAME, GAME, RECORDING_TOOLTIP, Checker, load, new_lua, toc_files
 
 lua = new_lua()
@@ -10,6 +11,7 @@ lua.execute(RECORDING_TOOLTIP)
 lua.execute("""
 GREEN_FONT_COLOR = { WrapTextInColorCode = function(_, t) return "<green>" .. t end }
 RED_FONT_COLOR = { WrapTextInColorCode = function(_, t) return "<red>" .. t end }
+ORANGE_FONT_COLOR = { WrapTextInColorCode = function(_, t) return "<orange>" .. t end }
 WHITE_FONT_COLOR = { WrapTextInColorCode = function(_, t) return "<white>" .. t end }
 TooltipUtil = false -- the hook then reads the item from the tooltip (GetItem)
 -- the game's tooltip hooks (as on Forever): the item one is what shows gear lines
@@ -62,4 +64,42 @@ c.check(line("AUCTION, SELL, UNPRICED = 8000, 1000, true").startswith("Disenchan
         "a material without a price: white (the value is too low to judge)")
 c.check(line("UNPRICED = false; VendorSniperDB.disenchantColor = false").startswith("Disenchant | <white>"),
         "the option off: white")
+
+# a level 60 green: 75% 1-2 Illusion Dust, 22% 1-2 Greater Eternal Essence, 3% a Large Brilliant Shard
+X("""
+VendorSniperDB.disenchantColor = true
+local prices = { [16204] = 3600, [16203] = 30600, [14344] = 19295 }
+VS.Prices.Auction = function(id) return prices[id] end
+VS.Disenchant.GetValue = function() return 14726, { { 16204, 1, 2, 0.75 }, { 16203, 1, 2, 0.22 },
+  { 14344, 1, 1, 0.03 } }, false end
+function Colours()
+  DisenchantLine()
+  local out = {}
+  for _, line in ipairs(TT.lines) do
+    if line:find("^Disenchant |") or line:find("^   %d+%%") or line:find("^   Usually") then
+      out[#out + 1] = line:match("| <(%a+)>") or "plain"
+    end
+  end
+  return table.concat(out, " ")
+end
+""")
+
+
+def colours(setup):
+    X(setup)
+    return L("Colours()")
+
+
+# the average, dust, essence, shard, "Usually"
+for setup, expected, why in (
+    ("AUCTION, SELL = nil, 15585", "red red green green red", "a vendor pays 1g55s85c: only the essence and shard beat it"),
+    ("AUCTION, SELL = 5000, 1000", "green orange green green orange", "on sale for 50s: one dust is worth less, two more"),
+    ("AUCTION, SELL = 40000, 1000", "red red orange red red", "on sale for 4g: only two essences beat it"),
+    ("AUCTION, SELL = nil, nil", "white plain plain plain orange", "nothing to compare with: as it was before"),
+    ("SELL = 15585; VendorSniperDB.disenchantColor = false", "white plain plain plain orange", "the option off: the same"),
+):
+    seen = colours(setup)
+    c.check(seen == expected, f"{why} ({seen})")
+errors = [text for text in L("DEBUG").values() if "tooltip error" in text]
+c.check(not errors, f"no errors in the tooltip ({errors})")
 c.done()

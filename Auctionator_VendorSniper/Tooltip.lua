@@ -23,10 +23,38 @@ local function Amount(material)
   return ("%d-%d"):format(material[2], material[3])
 end
 
+-- The colours of the disenchant lines (setting disenchantColor): each compares what it's worth, after the
+-- auction house's 5% cut, with the most the item itself brings: its own auction price or what a vendor pays.
+-- Green: more (buying it to disenchant profits, and disenchanting beats selling it). Red: less. Orange, on a
+-- result that gives a range: more or less, depending on the amount.
+
+-- What the item itself brings, or nil when there's nothing to compare with or the setting is off.
+local function BestWithout(link)
+  if VS.GetSetting("disenchantColor") == false then
+    return nil
+  end
+  local auction = VS.Prices.AuctionByLink(link)
+  local sellPrice = select(11, C_Item.GetItemInfo(link))
+  local best = math.max(auction or 0, sellPrice or 0)
+  return best > 0 and best or nil
+end
+
+-- low, high: the least and most it's worth, before the cut. nil: exactly what the item itself brings.
+local function CompareColor(low, high, best)
+  low, high = math.floor(low * VS.Disenchant.AH_CUT), math.floor(high * VS.Disenchant.AH_CUT)
+  if low > best then
+    return GREEN_FONT_COLOR
+  elseif high < best then
+    return RED_FONT_COLOR
+  elseif high > low then
+    return WARNING
+  end
+end
+
 -- What the most likely result is worth after the auction house cut, e.g. "Usually (75%)  46s - 1g15s".
--- Orange when it's less than the average: the rarer results make up the value, so most disenchants are
--- worth less than it says.
-local function AddUsualLine(tooltip, value, materials)
+-- With nothing to compare with, it's orange when it's less than the average: the rarer results make up the
+-- value, so most disenchants are worth less than it says.
+local function AddUsualLine(tooltip, value, materials, best)
   local main = materials[1] -- the most likely material comes first
   local price = VS.Prices.Auction(main[1])
   if not price or main[4] > 0.9 or #materials < 2 then
@@ -38,32 +66,10 @@ local function AddUsualLine(tooltip, value, materials)
   if high > low then
     text = text .. " - " .. GetMoneyString(math.floor(high + 0.5), true)
   end
-  local color = high < value * cut and WARNING or WHITE_FONT_COLOR
+  local color = best and (CompareColor(price * main[2], price * main[3], best) or WHITE_FONT_COLOR)
+    or high < value * cut and WARNING or WHITE_FONT_COLOR
   tooltip:AddDoubleLine(("   Usually (%d%%), after the 5%% cut"):format(main[4] * 100), color:WrapTextInColorCode(text),
     DETAIL.r, DETAIL.g, DETAIL.b)
-end
-
--- The disenchant value's colour (setting disenchantColor): green when the materials, after the auction house's
--- 5% cut, are worth more than both the item's own auction price and what a vendor pays for it (buying it to
--- disenchant profits, and disenchanting beats selling it); red when they're worth less than either; white when
--- there's nothing to compare with, or a material has no price (the value is then too low to judge).
-local function DisenchantColor(link, value, unpriced)
-  if VS.GetSetting("disenchantColor") == false or unpriced or value <= 0 then
-    return WHITE_FONT_COLOR
-  end
-  local auction = VS.Prices.AuctionByLink(link)
-  local sellPrice = select(11, C_Item.GetItemInfo(link))
-  local best = math.max(auction or 0, sellPrice or 0)
-  if best <= 0 then
-    return WHITE_FONT_COLOR
-  end
-  local worth = math.floor(value * VS.Disenchant.AH_CUT)
-  if worth > best then
-    return GREEN_FONT_COLOR
-  elseif worth < best then
-    return RED_FONT_COLOR
-  end
-  return WHITE_FONT_COLOR
 end
 
 local function AddDisenchantLines(tooltip, link)
@@ -78,17 +84,22 @@ local function AddDisenchantLines(tooltip, link)
   if unpriced and value > 0 then
     valueText = valueText .. " +?"
   end
-  tooltip:AddDoubleLine("Disenchant", DisenchantColor(link, value, unpriced):WrapTextInColorCode(valueText),
+  local best = BestWithout(link)
+  -- white when a material has no price: the value is then too low to judge
+  local valueColor = best and not unpriced and CompareColor(value, value, best) or WHITE_FONT_COLOR
+  tooltip:AddDoubleLine("Disenchant", valueColor:WrapTextInColorCode(valueText),
     LABEL_COLOR.r, LABEL_COLOR.g, LABEL_COLOR.b)
   for _, material in ipairs(materials) do
     local price = VS.Prices.Auction(material[1])
     local chance = material[4] * 100
     local chanceText = chance >= 1 and ("%d%%"):format(chance) or ("%.1f%%"):format(chance)
+    local priceText = price and (GetMoneyString(price, true) .. " each") or "no price"
+    local color = price and best and CompareColor(price * material[2], price * material[3], best)
     tooltip:AddDoubleLine(("   %s  %s %s"):format(chanceText, Amount(material), MaterialName(material[1])),
-      price and (GetMoneyString(price, true) .. " each") or "no price",
+      color and color:WrapTextInColorCode(priceText) or priceText,
       DETAIL.r, DETAIL.g, DETAIL.b, DETAIL.r, DETAIL.g, DETAIL.b)
   end
-  AddUsualLine(tooltip, value, materials)
+  AddUsualLine(tooltip, value, materials, best)
 end
 
 -- What a merchant charges for the item, when Auctionator has seen it at one (its "Vendor" line is what a

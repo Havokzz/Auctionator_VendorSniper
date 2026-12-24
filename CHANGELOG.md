@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Disenchant tooltip: every line is now green or red, by whether that result beats selling the item (orange: depends on the amount).
 - Fixed: Vendor Deals scans could miss deals, which only showed up after changing a setting such as Min profit.
 - Fixed: the Gear tab could be missing gear for a while after a scan.
 
