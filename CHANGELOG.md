@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.13.0
 
 - Disenchant tooltip: every line is now green or red, by whether that result beats selling the item (orange: depends on the amount).
 - Fixed: Vendor Deals scans could miss deals, which only showed up after changing a setting such as Min profit.
