@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.14.0
 
 - Bag icons: a green + on lesser essences worth combining, an orange - on greater ones worth splitting.
 - Crafting tab: the Prof. column shows each recipe's skill-up colour. Open each profession window once to see it.
