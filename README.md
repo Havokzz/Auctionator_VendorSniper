@@ -116,7 +116,7 @@ Ranks the Darkmoon Faire turn-in items by gold per ticket, so you know the cheap
 
 - **Sell junk automatically**: grey items are sold as soon as you open a merchant (off by default).
 - **Vendor and disenchant icons in bags**: see at a glance what to vendor, what to disenchant and what to list.
-  - A small gold coin when an item is better sold to a vendor, and on junk (grey items). An item only counts as worth listing when the auction house, after its 5% cut, pays at least 15% more than a vendor, for the item or its disenchant materials, since a listing that doesn't sell loses its deposit. The 15% can be changed in the options.
+  - A small gold coin when an item is better sold to a vendor, and on junk (grey items). An item only counts as worth listing when the auction house, after its 5% cut, pays at least 15% more than a vendor, since a listing that doesn't sell loses its deposit. The 15% can be changed in the options. Disenchanting only has to pay more than a vendor, as materials cost next to nothing to list.
   - The disenchant icon (the one from loot rolls) when the item's disenchant materials are worth more than the item itself.
   - A green + on lesser essences worth combining into a greater one, and an orange - on greater essences worth splitting into three lesser ones, when that sells for at least 5% more. The essence's tooltip shows how much.
   - Soulbound gear is only compared on a character who can disenchant it.

@@ -230,8 +230,7 @@ Checkbox("merchantBulkBuy", "Right-click to buy any amount",
 Checkbox("vendorBagIcons", "Vendor and disenchant icons in bags",
   "A coin: sell to a vendor. Disenchant icon: disenchant. + or - on essences: combine or split first.")
 PercentField("vendorBagMargin", "Worth listing above vendor by",
-  "The coin shows unless the auction house (after its 5% cut) pays this much more. 0% = whichever pays"
-  .. " more.")
+  "The coin shows unless listing the item (after the 5% cut) pays this much more, or disenchanting pays more.")
 
 Header("Tooltips")
 Checkbox("disenchantTooltip", "Disenchant value",

@@ -2,11 +2,12 @@ local _, VS = ...
 
 -- An icon in the top right corner of a bag item, saying what to do with it:
 --   a gold coin: sell it to a vendor. The auction house, after its 5% cut, pays less than vendorBagMargin
---     percent (15 by default) more than a vendor, for the item itself and for its disenchant materials. A
---     listing that doesn't sell loses its deposit, so a slightly higher price isn't worth the risk and the
---     undercutting. Junk (grey items) always gets the coin.
---   the disenchant icon (the loot roll's): disenchant it. Its materials, after the cut, are worth more than
---     the item on the auction house and more than the margin above what a vendor pays.
+--     percent (15 by default) more than a vendor, and disenchanting doesn't pay more. A listing that doesn't
+--     sell loses its deposit, so a slightly higher price isn't worth the risk and the undercutting. Junk (grey
+--     items) always gets the coin.
+--   the disenchant icon (the loot roll's): disenchant it. Its materials, after the cut, are worth more than a
+--     vendor pays, by however little: listing materials costs next to nothing. The item itself sells for less
+--     on the auction house, or for too little above the vendor's price to be worth listing (the margin).
 --   a green + or an orange -: an essence that sells for more converted (see Disenchant.Convert). +: combine
 --     three lesser into a greater, shown once there are three in the bags; -: split a greater into three lesser.
 --   nothing: list it on the auction house, or there's nothing to compare (an item that can be listed but has
@@ -94,11 +95,11 @@ local function Verdict(info, bag, slot)
   if listed <= 0 then
     return nil
   end
-  local margin = tonumber(VS.GetSetting("vendorBagMargin")) or 15
-  if sellPrice > 0 and listed <= sellPrice * (1 + margin / 100) then
-    return "vendor"
-  elseif disenchant > auction then
+  local worthListing = sellPrice * (1 + (tonumber(VS.GetSetting("vendorBagMargin")) or 15) / 100)
+  if disenchant > sellPrice and (disenchant > auction or auction <= worthListing) then
     return "disenchant"
+  elseif sellPrice > 0 and listed <= worthListing then
+    return "vendor"
   end
   return convert
 end
