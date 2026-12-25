@@ -502,8 +502,8 @@ function UI.CreateGearTab(parent)
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
     GameTooltip:AddLine("Usable only")
     GameTooltip:AddLine("Leaves out armor types and weapons this character's class can never use. Gear you can"
-      .. " learn to use (a weapon skill, mail or plate at 40, Dual Wield) stays, marked (learn): hover it for where"
-      .. " to learn it.", 1, 1, 1, true)
+      .. " learn to use now or within 5 levels (a weapon skill, mail or plate at 40, Dual Wield) stays, marked"
+      .. " (learn): hover it for where to learn it.", 1, 1, 1, true)
     if not Gear.CanTellUsable() then
       GameTooltip:AddLine("The game doesn't say which this character can use, so nothing is left out.", 1, 0.5, 0.25,
         true)

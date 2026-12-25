@@ -276,6 +276,13 @@ local WEAPON_SPELLS = {
   [0] = 196, [1] = 197, [2] = 264, [3] = 266, [4] = 198, [5] = 199, [6] = 200, [7] = 201, [8] = 202,
   [10] = 227, [13] = 15590, [15] = 1180, [16] = 2567, [18] = 5011, [19] = 5009,
 } -- axes, bows, guns, maces, polearms, swords, staves, fist weapons, daggers, thrown, crossbows, wands
+-- The skill line of each weapon skill (the IDs of Blizzard's Skills window). A trained skill counts by its spell or
+-- by its skill line, in case the game doesn't list the spell: a player reported one-handed swords on a mage (Dec
+-- 2026). Fist weapons share theirs with Unarmed, which everyone has, so for them only the spell counts.
+local WEAPON_SKILL_LINES = {
+  [0] = 44, [1] = 172, [2] = 45, [3] = 46, [4] = 54, [5] = 160, [6] = 229, [7] = 43, [8] = 55, [10] = 136,
+  [15] = 173, [16] = 176, [18] = 226, [19] = 228,
+}
 local DUAL_WIELD = 674
 local CLOTH = 9078
 
@@ -286,6 +293,18 @@ local function CanTell()
   return Knows and Knows(CLOTH) and true or false
 end
 Gear.CanTellUsable = CanTell
+
+local function KnowsWeapon(subclassID)
+  local spell, line = WEAPON_SPELLS[subclassID], WEAPON_SKILL_LINES[subclassID]
+  if not spell or Knows(spell) then
+    return true
+  end
+  if line and C_SkillInfo and C_SkillInfo.GetSkillLineInfoByID then
+    local ok, skill = pcall(C_SkillInfo.GetSkillLineInfoByID, line)
+    return ok and type(skill) == "table" and (tonumber(skill.rank) or 0) > 0
+  end
+  return false
+end
 
 -- What each class can learn on Forever, and where. Weapons (item subclasses) a class can train; Forever lets
 -- rogues use one-handed axes and druids polearms. Mail (3) or plate (4) is learned from the class trainer at
@@ -352,8 +371,15 @@ local function WeaponMasters(subclassID)
   return #where > 0 and table.concat(where, " or ") or "a weapon master"
 end
 
--- -> usable now, and when not: how this character can learn to use it (text), or nil when it never can.
-local function Usable(classID, subclassID, equipLoc)
+-- A skill learned at a level is too far off when that level is more than LEVELS_ABOVE away, unless the item needs
+-- that level anyway: a level 20 shaman has no use for level 22 mail, which can't be worn before 40.
+local function TooEarly(learnedAt, level, reqLevel)
+  return learnedAt > level + LEVELS_ABOVE and (reqLevel or 0) < learnedAt
+end
+
+-- -> usable now, and when not: how this character can learn to use it (text), or nil when it never can; and
+-- whether that's still too many levels away (Usable only leaves it out then).
+local function Usable(classID, subclassID, equipLoc, reqLevel)
   if not CanTell() then
     return true
   end
@@ -370,28 +396,33 @@ local function Usable(classID, subclassID, equipLoc)
     end
     if ARMOR_AT_40[class] and subclassID <= ARMOR_AT_40[class] and ARMOR_NAMES[subclassID] then
       return false, ("Learn %s from your class trainer%s."):format(ARMOR_NAMES[subclassID],
-        level < 40 and " at level 40" or "")
+        level < 40 and " at level 40" or ""), TooEarly(40, level, reqLevel)
     end
     return false
   end
-  local spell = WEAPON_SPELLS[subclassID]
-  if spell and not Knows(spell) then
+  if not KnowsWeapon(subclassID) then
     if not (class and Has(CLASS_WEAPONS[class], subclassID)) then
       return false
     end
     local from = subclassID == 6 and level < POLEARM_LEVEL and (" at level " .. POLEARM_LEVEL) or ""
-    return false, ("Learn %s from %s%s."):format(WEAPON_NAMES[subclassID] or "it", WeaponMasters(subclassID), from)
+    return false, ("Learn %s from %s%s."):format(WEAPON_NAMES[subclassID] or "it", WeaponMasters(subclassID), from),
+      subclassID == 6 and TooEarly(POLEARM_LEVEL, level, reqLevel)
   end
   if equipLoc == "INVTYPE_WEAPONOFFHAND" and not Knows(DUAL_WIELD) then
     if DUAL_WIELD_AT[class] then
       return false, ("Learn Dual Wield from your class trainer%s."):format(level < DUAL_WIELD_AT[class]
-        and (" at level " .. DUAL_WIELD_AT[class]) or "")
+        and (" at level " .. DUAL_WIELD_AT[class]) or ""), TooEarly(DUAL_WIELD_AT[class], level, reqLevel)
     elseif class == "SHAMAN" then
       return false, "Needs the Dual Wield talent."
     end
     return false
   end
   return true
+end
+
+-- Whether the Usable only setting lets it be listed: usable, or learnable soon.
+local function Allowed(usable, learn, early)
+  return usable or (learn and not early) or not VS.GetSetting("gearUsableOnly")
 end
 
 -- Settings ---------------------------------------------------------------------------------------
@@ -557,7 +588,6 @@ function Gear.Rebuild(replaced)
   local scan = VS.Scan.Current()
   local list = {}
   local from, to = Gear.LevelRange()
-  local usableOnly = VS.GetSetting("gearUsableOnly")
   local crafts, unpriced = {}, 0
   if VS.GetSetting("gearIncludeCrafts") then
     crafts, unpriced = Crafts(from, to)
@@ -580,9 +610,9 @@ function Gear.Rebuild(replaced)
       if price > maxPay then
         return
       end
-      -- gear this character can learn to use (a weapon skill, plate at 40) stays, marked with where to learn it
-      local usable, learn = Usable(info.classID, info.subclassID, info.equipLoc)
-      if not (usable or learn or not usableOnly) then
+      -- gear this character can learn to use soon (a weapon skill, plate at 40) stays, marked with where to learn it
+      local usable, learn, early = Usable(info.classID, info.subclassID, info.equipLoc, info.reqLevel)
+      if not Allowed(usable, learn, early) then
         return
       end
       local name, link, quality = GetItemInfo(itemID)
@@ -651,9 +681,9 @@ function Gear.Rebuild(replaced)
   for itemID, craft in pairs(crafts) do
     local info = Static(itemID)
     local maxPay = info and Gear.MaxPay(info.sellPrice)
-    local usable, learn
+    local usable, learn, early
     if info then
-      usable, learn = Usable(info.classID, info.subclassID, info.equipLoc)
+      usable, learn, early = Usable(info.classID, info.subclassID, info.equipLoc, info.reqLevel)
     end
     local place = byItem[itemID]
     local upgrade, upgradeText
@@ -662,7 +692,7 @@ function Gear.Rebuild(replaced)
     end
     if info then
       stats.inRange = stats.inRange + 1
-      if not (usable or learn) and usableOnly then
+      if not Allowed(usable, learn, early) then
         stats.unusable = stats.unusable + 1
       elseif upgradesOnly and (upgrade == false or upgrade == "pending") then
         stats.notUpgrade = stats.notUpgrade + 1
@@ -680,7 +710,7 @@ function Gear.Rebuild(replaced)
       end
     end
     local notUpgrade = upgradesOnly and (upgrade == false or upgrade == "pending")
-    if info and craft.cost <= maxPay and (usable or learn or not usableOnly) and not notUpgrade
+    if info and craft.cost <= maxPay and Allowed(usable, learn, early) and not notUpgrade
       and (not place or craft.cost < list[place].price) then
       local item = scan and scan.items[itemID]
       local deal = CraftDeal(itemID, info, craft, maxPay, usable, item and item.onSale)
@@ -731,7 +761,7 @@ function Gear.Report(filter)
   filter = filter and strtrim(filter):lower() or ""
   local from, to = Gear.LevelRange()
   local picked = Gear.SuffixFilter()
-  local upgradesOnly, usableOnly = VS.GetSetting("gearUpgradesOnly"), VS.GetSetting("gearUsableOnly")
+  local upgradesOnly = VS.GetSetting("gearUpgradesOnly")
   local counts = { inRange = 0, price = 0, usable = 0, noName = 0, suffix = 0, pending = 0, upgrade = 0, shown = 0 }
   local examples = 0
   local function Check(itemID, info, version, suffix, name)
@@ -740,12 +770,12 @@ function Gear.Report(filter)
     if suffix then
       suffixName, fullName = SuffixName(itemID .. ":" .. suffix, version.itemKey, name)
     end
-    local usable, learn = Usable(info.classID, info.subclassID, info.equipLoc)
+    local usable, learn, early = Usable(info.classID, info.subclassID, info.equipLoc, info.reqLevel)
     local maxPay = Gear.MaxPay(info.sellPrice)
     local reason
     if version.price > maxPay then
       reason = "price"
-    elseif usableOnly and not (usable or learn) then
+    elseif not Allowed(usable, learn, early) then
       reason = "usable"
     elseif suffix and picked and not suffixName then
       reason = "noName"
@@ -1038,6 +1068,7 @@ end)
 local events = CreateFrame("Frame")
 events:RegisterEvent("PLAYER_LEVEL_UP")
 VS.SafeRegister(events, "LEARNED_SPELL_IN_TAB")
+VS.SafeRegister(events, "SKILL_LINES_CHANGED")
 events:RegisterEvent("GET_ITEM_INFO_RECEIVED") -- a crafted item's data arrived
 VS.SafeRegister(events, "ITEM_KEY_ITEM_INFO_RECEIVED") -- a suffixed listing's name arrived
 events:RegisterEvent("PLAYER_EQUIPMENT_CHANGED") -- what's an upgrade changed
