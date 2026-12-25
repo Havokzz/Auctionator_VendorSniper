@@ -117,6 +117,7 @@ local QUOTE_HOLD = 30      -- seconds a quote waits for its confirming press bef
 local PURCHASE_TIMEOUT = 8
 local REQUOTES = 3         -- searches again in a row when quotes come back above what the search saw
 local THROTTLE_RETRY = 0.2
+local DROPPED_RETRIES = 3  -- times in a row a dropped search is sent again before the next item gets its turn
 local DEFAULT_SHARE = 0.8  -- a new item's price limit: this share of Auctionator's price, when it has one
 local NAME_RESULTS = 12
 
@@ -137,6 +138,8 @@ local token = 0       -- every state change cancels the previous state's timers
 local queue = {}      -- list entries still to search in this round
 local checking        -- the entry being searched
 local searchID = 0
+local answered        -- itemID of the last search answered with nothing to buy: see ExtraResult
+local droppedEntry, drops = nil, 0 -- the entry whose search was dropped last, and how many times in a row
 local phantoms = {}   -- itemID -> { ["price:amount"] = GetTime() until which that listing is skipped }
 local rounds = 0
 Shop.CHECK_SECONDS = 1.2 -- about how long one item's check takes (test logs): with N ticked, each every N*1.2s
@@ -582,6 +585,14 @@ local function Wanted(entry)
   return not entry.off and entry.maxPrice ~= nil and entry.toBuy ~= 0
 end
 
+local function WantedEntry(itemID)
+  for _, entry in ipairs(Shop.GetList()) do
+    if entry.itemID == itemID and Wanted(entry) then
+      return entry
+    end
+  end
+end
+
 -- State ------------------------------------------------------------------------------------------
 
 local function SetState(newState)
@@ -698,6 +709,33 @@ function SearchNext()
   end)
 end
 
+-- The game dropped an auction house message (its queue was full), maybe our search, which then never gets an answer.
+-- The answer still has THROTTLE_RETRY to come, in case the dropped message was something else; then the search is
+-- sent again. Not counted as "not on sale": the last result stays. After DROPPED_RETRIES in a row the next item gets
+-- its turn, so one item can't hold up the list.
+local function SearchDropped()
+  local entry, mine = checking, searchID
+  C_Timer.After(THROTTLE_RETRY, function()
+    if mine ~= searchID or checking ~= entry then
+      return -- answered meanwhile, stopped, or already sent again
+    end
+    if droppedEntry ~= entry then
+      droppedEntry, drops = entry, 0
+    end
+    drops = drops + 1
+    checking = nil
+    if drops > DROPPED_RETRIES then
+      Log("search %d: dropped again, on to the next item", mine)
+      droppedEntry = nil
+      After(ROUND_PAUSE, SearchNext)
+    else
+      Log("search %d: dropped, sending it again (%d of %d)", mine, drops, DROPPED_RETRIES)
+      table.insert(queue, 1, entry)
+      SearchNext()
+    end
+  end)
+end
+
 -- Searches one entry again straight away (its quote came back higher than its search: some were bought).
 local function Recheck(entry)
   for i = #queue, 1, -1 do
@@ -716,13 +754,7 @@ function Shop.CheckSoon(itemID)
   if not active or state == Shop.IDLE then
     return false
   end
-  local entry
-  for _, candidate in ipairs(Shop.GetList()) do
-    if candidate.itemID == itemID and Wanted(candidate) then
-      entry = candidate
-      break
-    end
-  end
+  local entry = WantedEntry(itemID)
   if not entry then
     return false
   end
@@ -763,8 +795,9 @@ local function MinUnits(entry)
 end
 Shop.MinUnits = MinUnits
 
--- Units of a commodity under the entry's price, cheapest first, within To buy and the budget.
-local function ReadCommodity(entry)
+-- Units of a commodity under the entry's price, cheapest first, within To buy and the budget. isExtra: not the
+-- answer to a search of ours (ExtraResult), so it's left out of the usual price: those come when the price moves.
+local function ReadCommodity(entry, isExtra)
   local itemID = entry.itemID
   local budget = Budget()
   local quantity, cost, cheapest, listings, rows, skipped, tiers = 0, 0, nil, 0, {}, 0, {}
@@ -810,7 +843,7 @@ local function ReadCommodity(entry)
   market[itemID] = nextPrice or market[itemID]
   -- nothing under your max (not merely nothing left to buy: To buy used up, or the spending limit), and no lure
   -- being skipped: no dip going on, so its cheapest price is its usual one
-  if cheapest and cheapest > entry.maxPrice and skipped == 0 then
+  if cheapest and cheapest > entry.maxPrice and skipped == 0 and not isExtra then
     RecordUsual(itemID, cheapest)
   end
   results[itemID] = { units = quantity, cost = cost, cheapest = cheapest, at = time() }
@@ -1096,7 +1129,7 @@ end
 function Shop.Stop()
   CancelQuote()
   wipe(queue)
-  checking, offer = nil, nil
+  checking, offer, droppedEntry, answered = nil, nil, nil, nil
   SetState(Shop.IDLE)
 end
 
@@ -1251,7 +1284,8 @@ local function Searched(found)
     Log("results item %d: %s under %s for %s, cheapest %s", checking.itemID, tostring(result.units),
       tostring(checking.maxPrice), tostring(result.cost), tostring(result.cheapest))
   end
-  checking = nil
+  answered = not found and checking and checking.itemID or nil
+  checking, droppedEntry = nil, nil
   if found then
     Offer(found)
   else
@@ -1264,11 +1298,45 @@ local function Searched(found)
   end
 end
 
+-- The game often sends a commodity's results a second time, about a second after our search and mostly while the
+-- next one still waits for the throttle (test log, Dec 2026: after 1 in 7 searches). In that log it was a repeat 95
+-- times out of 95, but there were no lures to catch; the log lines below show whether it ever helps.
+-- If something is under the price by then, it's offered at once
+-- instead of on the item's next turn. Only for the item answered last, until the next answer, so it can't go
+-- round without searches.
+local function ExtraResult(itemID)
+  local entry = itemID == answered and WantedEntry(itemID)
+  if not entry then
+    return
+  end
+  if C_AuctionHouse.GetNumCommoditySearchResults(itemID) == 0 then
+    Log("extra result item %d: no rows%s", itemID, checking and ", another search is under way" or "")
+    return
+  end
+  local before = results[itemID] and results[itemID].cheapest
+  local found = ReadCommodity(entry, true)
+  local now = results[itemID]
+  Log("extra result item %d: %s under %s for %s, cheapest %s (was %s)%s", itemID, tostring(now.units),
+    tostring(entry.maxPrice), tostring(now.cost), tostring(now.cheapest), tostring(before),
+    checking and ", another search is under way" or "")
+  if not found then
+    return
+  end
+  answered = nil
+  if checking then -- its answer isn't waited for: it's searched again after this purchase
+    table.insert(queue, 1, checking)
+    checking = nil
+    searchID = searchID + 1
+  end
+  Offer(found)
+end
+
 local events = CreateFrame("Frame")
 for _, event in ipairs({ "COMMODITY_SEARCH_RESULTS_UPDATED", "ITEM_SEARCH_RESULTS_UPDATED", "COMMODITY_PRICE_UPDATED",
   "COMMODITY_PRICE_UNAVAILABLE", "COMMODITY_PURCHASE_SUCCEEDED", "COMMODITY_PURCHASE_FAILED",
   "AUCTION_HOUSE_PURCHASE_COMPLETED", "AUCTION_HOUSE_SHOW_ERROR", "PLAYER_MONEY", "AUCTION_HOUSE_CLOSED",
-  "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", "ADDON_ACTION_BLOCKED", "ADDON_ACTION_FORBIDDEN" }) do
+  "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", "ADDON_ACTION_BLOCKED", "ADDON_ACTION_FORBIDDEN",
+  "AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED" }) do
   VS.SafeRegister(events, event)
 end
 
@@ -1308,7 +1376,12 @@ local function OnEvent(_, event, ...)
     return
   end
 
-  if event == "COMMODITY_SEARCH_RESULTS_UPDATED" then
+  if event == "AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED" then
+    if state == Shop.WATCHING and checking then
+      SearchDropped()
+    end
+
+  elseif event == "COMMODITY_SEARCH_RESULTS_UPDATED" then
     local itemID = ...
     -- Fresh results for the item on offer (a quote makes the game refresh its search) while waiting for the
     -- press: rebuild the offer from them, back at full size after halving.
@@ -1327,6 +1400,9 @@ local function OnEvent(_, event, ...)
       return
     end
     if not checking or itemID ~= checking.itemID then
+      if state == Shop.WATCHING then
+        ExtraResult(itemID)
+      end
       return
     end
     -- the event also comes while a search restarts with no rows yet; wait for the real ones
