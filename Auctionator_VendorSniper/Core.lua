@@ -34,6 +34,9 @@ local DEFAULTS = {
   gearUpgradesOnly = true,   -- Gear tab: only gear better than what this character wears (Gear.Upgrade)
   gearSort = "reqLevel",     -- Gear tab: the list's order (Gear.SORTS), also the order the Buy button buys in
   gearSortDescending = false,
+  craftSort = "profit",      -- Crafting tab: the list's order (Crafting.SORTS), picked in its column headers
+  craftSortDescending = true,
+  craftGroup = false,        -- Crafting tab: the list under a heading per profession
 }
 
 -- The Vendor Deals tab's "Deals" dropdown, also in the options: what an auction is compared with.

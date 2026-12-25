@@ -76,7 +76,7 @@ local function BestSale(itemID)
 end
 
 -- Cost, sale value and profit of one recipe: { recipeID, profession, name, icon, output, link, made, cost,
--- unpriced, revenue, listed, via, profit, age, craftable, sellRate, sold, ended,
+-- unpriced, revenue, listed, via, profit, age, craftable, sellRate, sold, ended, difficulty,
 -- reagents = { {itemID, quantity, price, source, buyer} } } (buyer: the character a vendor price is for).
 -- listed is what everything one craft makes sells for on the auction house before the 5% cut (nil when
 -- it's sold to a vendor).
@@ -117,6 +117,7 @@ function Crafting.Evaluate(recipeID, recipe, professionName)
     sellRate = sellRate, -- your sell rate (Sales.lua): 0-1, or nil with too few sales
     sold = sold,         -- units of the crafted item you sold, and units that ended (sold or expired)
     ended = ended,
+    difficulty = recipe.difficulty, -- the skill-up colour (Recipes.lua), nil until its window was opened again
     reagents = reagents,
   }
 end
@@ -139,6 +140,63 @@ function Crafting.GetRows()
     return (a.name or "") < (b.name or "")
   end)
   return rows
+end
+
+-- Sorting ----------------------------------------------------------------------------------------
+-- The Crafting tab's orders, by column header: what each sorts by (nil: unknown, always last), and whether the
+-- first click puts the highest first.
+Crafting.SORTS = {
+  name = { value = function(row) return row.name and row.name:lower() end },
+  profit = { value = function(row) return row.profit end, descending = true },
+  revenue = { value = function(row) return row.revenue end, descending = true },
+  cost = { value = function(row) return row.unpriced == 0 and row.cost or nil end },
+  craftable = { value = function(row) return row.craftable end, descending = true },
+  sold = { value = function(row) return row.sellRate end, descending = true },
+  difficulty = { value = function(row) return row.difficulty end }, -- orange first
+}
+
+-- Sorts rows in place by the craftSort setting; ties go by profit, then name.
+function Crafting.SortRows(rows)
+  local ValueOf = (Crafting.SORTS[VS.GetSetting("craftSort")] or Crafting.SORTS.profit).value
+  local descending = VS.GetSetting("craftSortDescending")
+  local function Compare(x, y, highFirst) -- true/false, or nil when equal
+    if x == y then
+      return nil
+    elseif x == nil or y == nil then
+      return y == nil
+    elseif highFirst then
+      return x > y
+    end
+    return x < y
+  end
+  table.sort(rows, function(a, b)
+    local first = Compare(ValueOf(a), ValueOf(b), descending)
+    if first == nil then
+      first = Compare(a.profit, b.profit, true)
+    end
+    if first == nil then
+      first = Compare(a.name, b.name)
+    end
+    if first == nil then
+      return a.recipeID < b.recipeID
+    end
+    return first
+  end)
+  return rows
+end
+
+-- For an item that sells best disenchanted: how often (0-1) one craft's disenchant is worth less than its reagents.
+-- Its profit is an average, and most disenchants give the cheaper material. nil for other items, or when a price is
+-- missing.
+function Crafting.LossChance(row)
+  if row.via ~= "disenchant" or not row.profit then
+    return nil
+  end
+  local outcomes, unpriced = VS.Disenchant.GetOutcomes(row.output)
+  if not outcomes or unpriced then
+    return nil
+  end
+  return VS.Disenchant.LossChance(outcomes, row.cost / row.made)
 end
 
 -- Opens Auctionator's Shopping tab with a search for the crafted item and the recipe's reagents (the auction

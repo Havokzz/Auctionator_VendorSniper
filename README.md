@@ -38,7 +38,7 @@ Finds leveling gear on the auction house for about what a vendor pays for it, so
 - Uses the same scan as Vendor Deals. Set the **required level** range (auto is your level -5 to +5; type a range like 20-30 for an alt) and how much above vendor price you'll **pay up to** (for example vendor price + 10%). The **Vs vendor** column shows what wearing a piece really costs you.
 - **Upgrades only**: just gear better than what you're wearing. With [Forever Leveling BiS](https://www.curseforge.com/wow/addons/forever-leveling-bis) installed (pick your spec with /bis), its scores for your spec decide; without it, Polestar's or the item level.
 - **Suffix**: each "of the ..." version is listed on its own, with its stats in the tooltip. Pick the suffixes your class wants, like of the Eagle. Gear with fixed stats always shows.
-- **Usable only** hides gear your class can never wear. Gear you can learn to use (a weapon skill, or mail or plate at 40) stays, marked (learn), and its tooltip says where to learn it.
+- **Usable only** hides gear your class can never wear. Gear you can learn to use now or within 5 levels (a weapon skill, or mail or plate at 40) stays, marked (learn), and its tooltip says where to learn it.
 - **Crafts**: gear you or your alts can craft for no more than that is listed too, marked (c). Click it to search the materials.
 - Click a column header to sort. **Buy** and the Buy key buy from this list, checking the live price first. Gear bought here is never sold to a vendor automatically.
 
@@ -55,14 +55,16 @@ A window that keeps track of what your Vendor Deals purchases earned, day by day
 
 ## Crafting
 
-Lists your recipes by profit: material cost (from the auction house or a vendor, whichever is cheaper) against what the crafted item sells for.
+Lists your recipes by profit, or by any column you click: material cost (from the auction house or a vendor, whichever is cheaper) against what the crafted item sells for.
 
 ![The Crafting tab, recipes sorted by profit](https://raw.githubusercontent.com/Havokzz/Auctionator_VendorSniper/main/media/screenshots/crafting-tab.png)
 
 - **Update prices** searches every product and material again.
 - **Click a recipe** to open it: a line for each material with how many your crafts need, how many you have in your bags and bank, how many to buy and what they cost. Set how many you want to craft with the **Crafts** box.
 - **Buy missing** buys what you're short of, one material at a time (a click to buy, a click to confirm the quoted price), never more than 20% over Auctionator's price. Untick a material to leave it out; vendor materials are left for a vendor. **Search** opens the recipe and its materials in Auctionator's Shopping tab.
-- Point at a recipe's **Sells for** or **Profit** to see how the profit adds up, including the auction house's 5% cut.
+- **Skill-up colours**: the **Prof.** column is orange, yellow, green or grey, as in the profession window. Click its header to put the recipes that still give skill points first.
+- Click a **column header** to sort by it, and again to reverse. **By profession** lists each profession under its own heading; click a heading to fold it up.
+- Point at a recipe's **Sells for** or **Profit** to see how the profit adds up, including the auction house's 5% cut. For a craft that sells best disenchanted, the tooltip also shows the chance of a loss.
 - **Sold** shows how much of that item you've sold when you put it up for auction (see Your sell rate under Tooltips).
 - Recipes are learned when you open a profession window.
 - In the profession window itself, every recipe shows its profit (green) or loss (red). Enchants show what their materials cost.

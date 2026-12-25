@@ -3,8 +3,9 @@ local _, VS = ...
 -- Learns the recipes of each profession when its window is opened. Forever uses the retail profession API
 -- (C_TradeSkillUI), which only has recipe data while the window is open, so what was seen is saved per
 -- character: VendorSniperDB.characters["Name-Realm"].professions[professionName] =
---   { updated = time(), professionID, recipes = { [recipeID] = { name, icon, output, made, reagents = { {itemID,
---   quantity} } } } }
+--   { updated = time(), professionID, recipes = { [recipeID] = { name, icon, output, made, difficulty, reagents =
+--   { {itemID, quantity} } } } }
+-- difficulty: the skill-up colour (0 orange, 1 yellow, 2 green, 3 grey), at the skill the character had then.
 -- Recipes without an item to sell (most enchants) are left out. Professions the character no longer has are
 -- forgotten at login and when its skills change (see "Dropped professions" below).
 -- Recipes not learned yet are saved apart, in .unlearned[professionName] = { updated, recipes } (enchants
@@ -65,7 +66,8 @@ local function ReadRecipe(recipeID, withoutItem, includeUnlearned)
     end
   end
   local made = ((schematic.quantityMin or 1) + (schematic.quantityMax or schematic.quantityMin or 1)) / 2
-  return { name = info.name, icon = info.icon, output = schematic.outputItemID, made = made, reagents = reagents }
+  return { name = info.name, icon = info.icon, output = schematic.outputItemID, made = made, reagents = reagents,
+    difficulty = info.relativeDifficulty }
 end
 
 Recipes.ReadRecipe = function(recipeID, withoutItem)
@@ -210,6 +212,14 @@ for _, event in ipairs({ "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "TRADE_S
   VS.SafeRegister(events, event)
 end
 events:SetScript("OnEvent", CaptureSoon)
+-- a skill point can change the recipes' colours
+local skillEvents = CreateFrame("Frame")
+VS.SafeRegister(skillEvents, "SKILL_LINES_CHANGED")
+skillEvents:SetScript("OnEvent", function()
+  if ProfessionsFrame and ProfessionsFrame:IsShown() then
+    CaptureSoon()
+  end
+end)
 
 -- Dropped professions ------------------------------------------------------------------------------------------
 -- Capture only adds professions, so one the character unlearned stayed in the Crafting tab for good (reinstalling

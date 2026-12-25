@@ -1,6 +1,7 @@
 local _, VS = ...
 
--- The "Crafting" tab: every recipe this character knows, sorted by profit per craft. Clicking a recipe opens it:
+-- The "Crafting" tab: every recipe this character knows, sorted by profit per craft or by the column header clicked,
+-- and grouped by profession if you like. The profession's colour is the skill-up colour. Clicking a recipe opens it:
 -- a line per material (how many the crafts need, how many this character has in bags and bank, how many to
 -- buy and what they cost), with Buy missing (CraftBuy.lua: one click per purchase) and Search at the bottom.
 
@@ -10,16 +11,18 @@ local Crafting = VS.Crafting
 local ROW_HEIGHT = 20
 local STALE_DAYS = 2 -- auction prices at least this old are greyed out
 
--- Columns, anchored from the right edge
+-- Columns, anchored from the right edge. sort: the order (Crafting.SORTS) a click on the header picks, and what the
+-- header's tooltip calls it.
 local COLUMNS = {
-  { key = "profit", header = "Profit", width = 100, right = -8 },
-  { key = "revenue", header = "Sells for", width = 140, right = -116 },
-  { key = "cost", header = "Cost", width = 100, right = -264 },
+  { key = "profit", header = "Profit", width = 100, right = -8, sort = "profit", by = "profit" },
+  { key = "revenue", header = "Sells for", width = 140, right = -116, sort = "revenue", by = "what it sells for" },
+  { key = "cost", header = "Cost", width = 100, right = -264, sort = "cost", by = "cost" },
   { key = "made", header = "Makes", width = 40, right = -372 },
-  { key = "craftable", header = "In bags", width = 50, right = -420 },
+  { key = "craftable", header = "In bags", width = 50, right = -420, sort = "craftable",
+    by = "how many you can craft now" },
   { key = "age", header = "Age", width = 28, right = -478 },
-  { key = "sold", header = "Sold", width = 40, right = -514 },
-  { key = "profession", header = "Prof.", width = 36, right = -562 },
+  { key = "sold", header = "Sold", width = 40, right = -514, sort = "sold", by = "your sell rate" },
+  { key = "profession", header = "Prof.", width = 36, right = -562, sort = "difficulty", by = "skill-up" },
 }
 local NAME_RIGHT = -606
 
@@ -34,10 +37,19 @@ local GREY = "|cff808080"
 local GREEN, RED = "|cff40ff40", "|cffff5050"
 local GOLD = "|cffffd100"
 
+-- The skill-up colours of the profession window, by the recipe's difficulty, and what they mean.
+local SKILL_UPS = {
+  [0] = { color = "|cffff8040", text = "certain" },
+  [1] = { color = "|cffffff00", text = "likely" },
+  [2] = { color = "|cff40bf40", text = "unlikely" },
+  [3] = { color = GREY, text = "none" },
+}
+
 -- The opened recipe (one at a time), how many crafts to buy for, and materials left out of Buy missing.
 local opened -- recipeID
 local crafts = 1
 local excluded = {} -- itemID -> true
+local collapsed = {} -- profession name -> true: its group is folded up (the By profession box)
 
 -- A material line of the opened recipe: { kind = "mat", recipe, itemID, need, have, toBuy, price, source,
 -- vendor }. Vendor materials aren't bought here (buy them from a vendor).
@@ -97,6 +109,24 @@ end
 
 -- Rows -------------------------------------------------------------------------------------------
 
+-- "Chance of a loss: 48%" for a craft that sells best disenchanted: its profit is an average.
+local function AddLossChance(data)
+  local chance = Crafting.LossChance(data)
+  if chance then
+    local color = chance >= 0.5 and RED or chance >= 0.25 and "|cffffff00" or GREEN
+    GameTooltip:AddDoubleLine("Chance of a loss, disenchanting one", ("%s%d%%|r"):format(color, chance * 100 + 0.5),
+      1, 0.82, 0, 1, 1, 1)
+  end
+  return chance
+end
+
+local function AddSkillUpHint(data)
+  if not SKILL_UPS[data.difficulty] then
+    GameTooltip:AddLine(("Open your %s window once to see its skill-up colour."):format(data.profession), 0.7, 0.7,
+      0.7)
+  end
+end
+
 local function ShowRowTooltip(row)
   local data = row.data
   GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
@@ -120,6 +150,8 @@ local function ShowRowTooltip(row)
   else
     GameTooltip:AddLine("No auction or vendor price for the crafted item yet.", 1, 0.5, 0.5)
   end
+  AddLossChance(data)
+  AddSkillUpHint(data)
   GameTooltip:AddLine(" ")
   GameTooltip:AddLine("Click to see its materials and buy what's missing.", 0.6, 0.8, 1)
   GameTooltip:AddLine("Point at Sells for or Profit to see how the profit adds up.", 0.6, 0.8, 1)
@@ -160,7 +192,11 @@ local function ShowProfitTooltip(row)
     GameTooltip:AddLine(("%d reagent%s no price yet."):format(data.unpriced, data.unpriced == 1 and " has" or "s have"),
       1, 0.5, 0.5)
   end
+  local loss = AddLossChance(data)
   GameTooltip:AddLine(" ")
+  if loss then
+    GameTooltip:AddLine("The profit is an average: most disenchants give the cheaper material.", 0.6, 0.8, 1, true)
+  end
   if data.listed then
     GameTooltip:AddLine("The auction house keeps 5% of every sale, so the profit counts only what you get.",
       0.6, 0.8, 1, true)
@@ -245,6 +281,12 @@ local function BuildRow(row)
         Reopen()
         ShowMaterialTooltip(self)
       end
+    elseif data.kind == "group" then
+      collapsed[data.profession] = not collapsed[data.profession] or nil
+      if data.holdsOpened then
+        VS.CraftBuy.Stop() -- folding it up closes the opened recipe
+      end
+      Reopen()
     elseif data.kind == nil then
       -- a recipe: open it, or close it when it's the open one
       opened = opened ~= data.recipeID and data.recipeID or nil
@@ -322,13 +364,32 @@ local function InitMaterialRow(row, data)
   end
 end
 
+-- A profession's heading (the By profession box): click to fold it up.
+local function InitGroupRow(row, data)
+  row.open:Hide()
+  row.matBack:Show()
+  row.tickBox:Hide()
+  row.tick:Hide()
+  for _, column in ipairs(COLUMNS) do
+    row[column.key]:SetText("")
+  end
+  row.icon:Show()
+  row.icon:ClearAllPoints()
+  row.icon:SetPoint("LEFT", 4, 0)
+  row.icon:SetTexture("Interface\\Buttons\\UI-" .. (data.folded and "Plus" or "Minus") .. "Button-Up")
+  row.name:SetText(("%s%s|r %s(%d)|r"):format(GOLD, data.profession, GREY, data.count))
+end
+
 local function InitRow(row, data)
   if not row.vsBuilt then
     BuildRow(row)
   end
   row.data = data
   row.tooltipKind = nil -- a refresh under the cursor shows the new numbers
-  if data.kind then
+  if data.kind == "group" then
+    InitGroupRow(row, data)
+    return
+  elseif data.kind then
     InitMaterialRow(row, data)
     return
   end
@@ -346,7 +407,9 @@ local function InitRow(row, data)
     data.link = link
   end
   row.name:SetText(data.link or data.name or ("item " .. data.output))
-  row.profession:SetText(GREY .. (SHORT_PROFESSION[data.profession] or data.profession:sub(1, 4)) .. "|r")
+  local skillUp = SKILL_UPS[data.difficulty]
+  local short = SHORT_PROFESSION[data.profession] or data.profession:sub(1, 4)
+  row.profession:SetText((skillUp and skillUp.color or "|cffffffff") .. short .. "|r")
   row.age:SetText(AgeText(data.age))
   row.sold:SetText(SoldText(data))
   row.craftable:SetText(data.craftable > 0 and data.craftable or (GREY .. "0|r"))
@@ -409,7 +472,25 @@ function UI.CreateCraftingTab(parent)
 
   local professionsText = UI.Text(panel, "GameFontNormal")
   professionsText:SetPoint("TOPLEFT", parent.leftInset or 58, -10) -- right of the Profits/Leveling switch
-  professionsText:SetPoint("RIGHT", updateButton, "LEFT", -10, 0)
+
+  local groupLabel = UI.Text(panel, "GameFontHighlightSmall")
+  groupLabel:SetPoint("RIGHT", updateButton, "LEFT", -12, 0)
+  groupLabel:SetText("By profession")
+  local groupCheck = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
+  groupCheck:SetSize(24, 24)
+  groupCheck:SetPoint("RIGHT", groupLabel, "LEFT", -2, 0)
+  groupCheck:SetScript("OnClick", function(self)
+    VS.SetSetting("craftGroup", self:GetChecked() and true or false)
+  end)
+  groupCheck:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
+    GameTooltip:AddLine("By profession")
+    GameTooltip:AddLine("Lists each profession under its own heading, sorted by the column you clicked. Click a"
+      .. " heading to fold it up.", 1, 1, 1, true)
+    GameTooltip:Show()
+  end)
+  groupCheck:SetScript("OnLeave", GameTooltip_Hide)
+  professionsText:SetPoint("RIGHT", groupCheck, "LEFT", -10, 0)
 
   local function RefreshUpdateButton()
     local _, overall = VS.Scan.GetProgress()
@@ -425,16 +506,58 @@ function UI.CreateCraftingTab(parent)
     end
   end
 
-  -- column headers
+  -- column headers; the sortable ones are buttons
+  local sortHeaders = {} -- Crafting.SORTS key -> { text, label }
+  local function UpdateHeaders()
+    local key, descending = VS.GetSetting("craftSort"), VS.GetSetting("craftSortDescending")
+    for sort, header in pairs(sortHeaders) do
+      header.text:SetText(sort == key and ("|cffffffff%s %s|r"):format(header.label, descending and "v" or "^")
+        or header.label)
+    end
+    groupCheck:SetChecked(VS.GetSetting("craftGroup") and true or false)
+  end
+  local function Sortable(text, label, sort, by)
+    sortHeaders[sort] = { text = text, label = label }
+    local button = CreateFrame("Button", nil, panel)
+    button:SetAllPoints(text)
+    button:SetScript("OnClick", function()
+      if VS.GetSetting("craftSort") == sort then
+        VendorSniperDB.craftSortDescending = not VS.GetSetting("craftSortDescending")
+      else
+        VendorSniperDB.craftSortDescending = Crafting.SORTS[sort].descending or false
+      end
+      VS.SetSetting("craftSort", sort)
+    end)
+    button:SetScript("OnEnter", function(self)
+      GameTooltip:SetOwner(self, "ANCHOR_TOP")
+      GameTooltip:AddLine(("Click to sort by %s; again to reverse."):format(by))
+      if sort == "difficulty" then
+        GameTooltip:AddLine("The colour is the chance of a skill point, as in the profession window:", 1, 1, 1, true)
+        for difficulty = 0, 3 do
+          local skillUp = SKILL_UPS[difficulty]
+          GameTooltip:AddLine("   " .. skillUp.color .. skillUp.text .. "|r")
+        end
+        GameTooltip:AddLine("Opening the profession window updates it.", 0.7, 0.7, 0.7, true)
+      end
+      GameTooltip:Show()
+    end)
+    button:SetScript("OnLeave", GameTooltip_Hide)
+  end
   local headerName = UI.Text(panel, "GameFontNormalSmall")
   headerName:SetPoint("TOPLEFT", 30, -38)
+  headerName:SetWidth(120)
   headerName:SetText("Crafted item")
+  Sortable(headerName, "Crafted item", "name", "name")
   for _, column in ipairs(COLUMNS) do
     local header = UI.Text(panel, "GameFontNormalSmall", "RIGHT")
-    header:SetWidth(column.width)
+    header:SetWidth(column.width + 8) -- with the gap to the next column, for the sort mark
     header:SetPoint("TOPRIGHT", panel, "TOPRIGHT", column.right - 20, -38)
     header:SetText(column.header)
+    if column.sort then
+      Sortable(header, column.header, column.sort, column.by)
+    end
   end
+  UpdateHeaders()
 
   -- list
   local listArea = CreateFrame("Frame", nil, panel)
@@ -528,20 +651,50 @@ function UI.CreateCraftingTab(parent)
     end
   end
 
+  -- The list's lines from the sorted recipes: a heading per profession when they're grouped, and the opened
+  -- recipe's materials under it.
+  local function Lines(rows)
+    local groups, order = {}, {}
+    local grouped = VS.GetSetting("craftGroup")
+    for _, row in ipairs(rows) do
+      local name = grouped and row.profession or ""
+      if not groups[name] then
+        groups[name] = {}
+        order[#order + 1] = name
+      end
+      table.insert(groups[name], row)
+    end
+    table.sort(order)
+    local lines = {}
+    for _, name in ipairs(order) do
+      local heading
+      if grouped then
+        heading = { kind = "group", profession = name, count = #groups[name], folded = collapsed[name] }
+        lines[#lines + 1] = heading
+      end
+      if not (heading and heading.folded) then
+        for _, row in ipairs(groups[name]) do
+          lines[#lines + 1] = row
+          if row.recipeID == opened then
+            openedRow, openedLines = row, MaterialLines(row)
+            for _, line in ipairs(openedLines) do
+              lines[#lines + 1] = line
+            end
+            if heading then
+              heading.holdsOpened = true
+            end
+          end
+        end
+      end
+    end
+    return lines
+  end
+
   local function Refresh()
     local text = ProfessionsText()
     professionsText:SetText(text or "No recipes yet")
-    local rows = text and Crafting.GetRows() or {}
     openedRow, openedLines = nil, nil
-    for i, row in ipairs(rows) do
-      if row.recipeID == opened then
-        openedRow, openedLines = row, MaterialLines(row)
-        for j, line in ipairs(openedLines) do
-          table.insert(rows, i + j, line)
-        end
-        break
-      end
-    end
+    local rows = Lines(text and Crafting.SortRows(Crafting.GetRows()) or {})
     if not openedRow then
       opened = nil
     end
@@ -682,6 +835,14 @@ function UI.CreateCraftingTab(parent)
     end
   end)
   VS.On("CRAFTING_CHANGED", RefreshSoon)
+  VS.On("SETTINGS_CHANGED", function(key)
+    if key == "craftSort" or key == "craftGroup" then
+      UpdateHeaders()
+      if panel:IsShown() then
+        Refresh()
+      end
+    end
+  end)
   VS.On("SALES_CHANGED", RefreshSoon) -- auction mail counted (the Sold column)
   VS.On("SCAN_DONE", RefreshSoon)
   VS.On("PRICES_UPDATED", RefreshSoon) -- Auctionator saved new prices, which ends after SCAN_DONE
@@ -713,6 +874,7 @@ function UI.CreateCraftingTab(parent)
 
   panel:SetScript("OnShow", function()
     RefreshUpdateButton()
+    UpdateHeaders()
     Crafting.LoadItems()
     Refresh()
   end)
