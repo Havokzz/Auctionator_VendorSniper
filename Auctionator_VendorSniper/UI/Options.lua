@@ -237,7 +237,7 @@ Header("Tooltips")
 Checkbox("disenchantTooltip", "Disenchant value",
   "Gear tooltips show what disenchanting it is worth, with each material, its chance and its price.")
 Checkbox("disenchantColor", "Colour the disenchant value",
-  "Green: worth more than selling the item. Red: worth less. Orange: depends on how many you get.")
+  "Green: beats selling the item. White: about even. Red: worth less. Orange: depends on the amount.")
 Checkbox("merchantPriceTooltip", "Merchant price",
   "Items merchants sell show what a merchant charges, and whether the auction house is cheaper.")
 Checkbox("sellRateTooltip", "Your sell rate",

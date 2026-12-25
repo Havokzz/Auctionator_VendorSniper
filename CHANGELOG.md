@@ -5,6 +5,8 @@
 - Crafting tab: the Prof. column shows each recipe's skill-up colour. Open each profession window once to see it.
 - Crafting tab: click a column header to sort, or tick By profession to group the list.
 - Crafting tab: crafts that sell best disenchanted show the chance of a loss in their tooltip.
+- Disenchant tooltip: white instead of red when selling the item gains less than the deposit you'd lose if it doesn't sell.
+- Fixed: the Disenchant tooltip compared soulbound gear with its auction price; now only with its vendor price.
 - Fixed: the Gear tab's Usable only listed mail and plate long before level 40.
 - Fixed: Mat Sniper waited 4 seconds when the auction house dropped a search; it now searches again right away.
 

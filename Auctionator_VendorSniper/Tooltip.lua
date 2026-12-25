@@ -23,38 +23,70 @@ local function Amount(material)
   return ("%d-%d"):format(material[2], material[3])
 end
 
--- The colours of the disenchant lines (setting disenchantColor): each compares what it's worth, after the
--- auction house's 5% cut, with the most the item itself brings: its own auction price or what a vendor pays.
--- Green: more (buying it to disenchant profits, and disenchanting beats selling it). Red: less. Orange, on a
--- result that gives a range: more or less, depending on the amount.
+-- The colours of the disenchant lines (setting disenchantColor): each compares what it's worth with what the item
+-- itself brings, its own auction price or what a vendor pays.
+-- Green: more, even after the auction house's 5% cut (buying it to disenchant profits, and disenchanting beats
+--   selling it).
+-- White: about even. Selling the item on the auction house brings more, but no more than the deposit, which
+--   is lost when it doesn't sell. A vendor always pays, so a higher vendor price is never white.
+-- Red: less.
+-- Orange, on a result that gives a range: which of these it is depends on the amount.
 
--- What the item itself brings, or nil when there's nothing to compare with or the setting is off.
-local function BestWithout(link)
+-- The deposit as a share of the vendor price: 5% for 2 hours, 20% for 8, 60% for 24 (Forever, Dec 2026). The game
+-- only gives the deposit of an item in the bags (C_AuctionHouse.CalculateItemDeposit). By Auctionator's setting,
+-- which is saved as 12, 24 or 48 but means 2, 8 or 24 hours on Forever (its Source_Forever/Constants.lua).
+local DEPOSIT_SHARE = { [12] = 0.05, [24] = 0.2, [48] = 0.6 }
+
+-- For the duration Auctionator lists with.
+local function Deposit(sellPrice)
+  local config = Auctionator and Auctionator.Config
+  local duration = config and config.Get and tonumber(config.Get("auction_duration"))
+  return math.max(1, sellPrice * (DEPOSIT_SHARE[duration] or DEPOSIT_SHARE[24]))
+end
+
+-- Whether the tooltip is of a soulbound copy: its own line says so. The item's link is the same either way.
+local function IsSoulbound(data)
+  for _, line in ipairs(data and data.lines or {}) do
+    if line.leftText == ITEM_SOULBOUND then
+      return ITEM_SOULBOUND ~= nil
+    end
+  end
+  return false
+end
+
+-- What the item itself brings: { auction, vendor, deposit }. nil: nothing to compare with, or the setting is
+-- off. Soulbound: no auction, as it can't be listed.
+local function SellsFor(link, soulbound)
   if VS.GetSetting("disenchantColor") == false then
     return nil
   end
-  local auction = VS.Prices.AuctionByLink(link)
+  local auction = not soulbound and VS.Prices.AuctionByLink(link)
   local sellPrice = select(11, C_Item.GetItemInfo(link))
-  local best = math.max(auction or 0, sellPrice or 0)
-  return best > 0 and best or nil
+  local sells = { auction = auction or 0, vendor = sellPrice or 0, deposit = Deposit(sellPrice or 0) }
+  return (sells.auction > 0 or sells.vendor > 0) and sells or nil
 end
 
--- low, high: the least and most it's worth, before the cut. nil: exactly what the item itself brings.
-local function CompareColor(low, high, best)
-  low, high = math.floor(low * VS.Disenchant.AH_CUT), math.floor(high * VS.Disenchant.AH_CUT)
-  if low > best then
+-- worth: what the materials sell for, before the cut.
+local function ColorOf(worth, sells)
+  local afterCut = math.floor(worth * VS.Disenchant.AH_CUT)
+  if afterCut > math.max(sells.auction, sells.vendor) then
     return GREEN_FONT_COLOR
-  elseif high < best then
+  elseif afterCut < sells.vendor or (sells.auction - worth) * VS.Disenchant.AH_CUT > sells.deposit then
     return RED_FONT_COLOR
-  elseif high > low then
-    return WARNING
   end
+  return WHITE_FONT_COLOR
+end
+
+-- low, high: the least and most it's worth, before the cut.
+local function CompareColor(low, high, sells)
+  local color = ColorOf(low, sells)
+  return color == ColorOf(high, sells) and color or WARNING
 end
 
 -- What the most likely result is worth after the auction house cut, e.g. "Usually (75%)  46s - 1g15s".
 -- With nothing to compare with, it's orange when it's less than the average: the rarer results make up the
 -- value, so most disenchants are worth less than it says.
-local function AddUsualLine(tooltip, value, materials, best)
+local function AddUsualLine(tooltip, value, materials, sells)
   local main = materials[1] -- the most likely material comes first
   local price = VS.Prices.Auction(main[1])
   if not price or main[4] > 0.9 or #materials < 2 then
@@ -66,13 +98,13 @@ local function AddUsualLine(tooltip, value, materials, best)
   if high > low then
     text = text .. " - " .. GetMoneyString(math.floor(high + 0.5), true)
   end
-  local color = best and (CompareColor(price * main[2], price * main[3], best) or WHITE_FONT_COLOR)
+  local color = sells and CompareColor(price * main[2], price * main[3], sells)
     or high < value * cut and WARNING or WHITE_FONT_COLOR
   tooltip:AddDoubleLine(("   Usually (%d%%), after the 5%% cut"):format(main[4] * 100), color:WrapTextInColorCode(text),
     DETAIL.r, DETAIL.g, DETAIL.b)
 end
 
-local function AddDisenchantLines(tooltip, link)
+local function AddDisenchantLines(tooltip, link, data)
   if VS.GetSetting("disenchantTooltip") == false then
     return
   end
@@ -84,9 +116,9 @@ local function AddDisenchantLines(tooltip, link)
   if unpriced and value > 0 then
     valueText = valueText .. " +?"
   end
-  local best = BestWithout(link)
+  local sells = SellsFor(link, IsSoulbound(data))
   -- white when a material has no price: the value is then too low to judge
-  local valueColor = best and not unpriced and CompareColor(value, value, best) or WHITE_FONT_COLOR
+  local valueColor = sells and not unpriced and ColorOf(value, sells) or WHITE_FONT_COLOR
   tooltip:AddDoubleLine("Disenchant", valueColor:WrapTextInColorCode(valueText),
     LABEL_COLOR.r, LABEL_COLOR.g, LABEL_COLOR.b)
   for _, material in ipairs(materials) do
@@ -94,12 +126,12 @@ local function AddDisenchantLines(tooltip, link)
     local chance = material[4] * 100
     local chanceText = chance >= 1 and ("%d%%"):format(chance) or ("%.1f%%"):format(chance)
     local priceText = price and (GetMoneyString(price, true) .. " each") or "no price"
-    local color = price and best and CompareColor(price * material[2], price * material[3], best)
+    local color = price and sells and CompareColor(price * material[2], price * material[3], sells)
     tooltip:AddDoubleLine(("   %s  %s %s"):format(chanceText, Amount(material), MaterialName(material[1])),
       color and color:WrapTextInColorCode(priceText) or priceText,
       DETAIL.r, DETAIL.g, DETAIL.b, DETAIL.r, DETAIL.g, DETAIL.b)
   end
-  AddUsualLine(tooltip, value, materials, best)
+  AddUsualLine(tooltip, value, materials, sells)
 end
 
 -- What a merchant charges for the item, when Auctionator has seen it at one (its "Vendor" line is what a
@@ -393,7 +425,7 @@ local function OnItemTooltip(tooltip, data)
         VS.Debug("tooltip error: %s", tostring(err))
       end
     end
-    ok, err = pcall(AddDisenchantLines, tooltip, link)
+    ok, err = pcall(AddDisenchantLines, tooltip, link, data)
     if not ok then
       VS.Debug("tooltip error: %s", tostring(err))
     end
