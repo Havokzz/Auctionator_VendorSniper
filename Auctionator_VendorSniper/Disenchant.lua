@@ -222,6 +222,43 @@ function Disenchant.GetValue(item, priceOf)
   return math.floor(value), materials, unpriced
 end
 
+-- Essences convert both ways by using them, three lesser to one greater (Wowhead's Forever data, Dec 2026;
+-- shards don't). PAIR_OF: essence -> the one it converts into.
+local ESSENCE_PAIRS = {
+  { LESSER_MAGIC, GREATER_MAGIC }, { LESSER_ASTRAL, GREATER_ASTRAL }, { LESSER_MYSTIC, GREATER_MYSTIC },
+  { LESSER_NETHER, GREATER_NETHER }, { LESSER_ETERNAL, GREATER_ETERNAL },
+}
+local LESSER_PER_GREATER = 3
+local CONVERT_GAIN = 0.05 -- less than this isn't worth the clicks, and would flip with every small price change
+local PAIR_OF, IS_LESSER = {}, {}
+Disenchant.LESSER_ESSENCES = {}
+Disenchant.LESSER_PER_GREATER = LESSER_PER_GREATER
+for _, pair in ipairs(ESSENCE_PAIRS) do
+  PAIR_OF[pair[1]], PAIR_OF[pair[2]] = pair[2], pair[1]
+  IS_LESSER[pair[1]] = true
+  table.insert(Disenchant.LESSER_ESSENCES, pair[1])
+end
+
+-- Whether an essence sells for more converted: "combine" (three lesser into a greater) or "split" (a greater
+-- into three lesser), the essence it becomes, what one conversion's result sells for, and how much more that is
+-- (0.34 = 34%). nil when it isn't an essence, a price is missing or it gains less than CONVERT_GAIN.
+function Disenchant.Convert(itemID)
+  local into = PAIR_OF[itemID]
+  local price, intoPrice = into and VS.Prices.Auction(itemID), into and VS.Prices.Auction(into)
+  if not (price and intoPrice and price > 0 and intoPrice > 0) then
+    return nil
+  end
+  local way, before, after = "split", price, intoPrice * LESSER_PER_GREATER
+  if IS_LESSER[itemID] then
+    way, before, after = "combine", price * LESSER_PER_GREATER, intoPrice
+  end
+  local gain = after / before - 1
+  if gain < CONVERT_GAIN then
+    return nil
+  end
+  return way, into, after, gain
+end
+
 local AH_CUT = 0.95 -- the materials are sold on the auction house, which keeps 5%
 Disenchant.AH_CUT = AH_CUT
 

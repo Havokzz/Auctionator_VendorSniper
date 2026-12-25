@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Bag icons: a green + on lesser essences worth combining, an orange - on greater ones worth splitting.
 - Crafting tab: the Prof. column shows each recipe's skill-up colour. Open each profession window once to see it.
 - Crafting tab: click a column header to sort, or tick By profession to group the list.
 - Crafting tab: crafts that sell best disenchanted show the chance of a loss in their tooltip.
@@ -10,7 +11,7 @@
 - Fixed: the Gear tab's Usable only listed mail and plate long before level 40.
 - Fixed: Mat Sniper waited 4 seconds when the auction house dropped a search; it now searches again right away.
 
-Thanks to ElloEllo, pendan and GreenBaguette for the ideas and reports!
+Thanks to mootank, ElloEllo, pendan and GreenBaguette for the ideas and reports!
 
 ## 2.13.0
 

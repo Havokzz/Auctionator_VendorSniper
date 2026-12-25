@@ -7,6 +7,8 @@ local _, VS = ...
 --     undercutting. Junk (grey items) always gets the coin.
 --   the disenchant icon (the loot roll's): disenchant it. Its materials, after the cut, are worth more than
 --     the item on the auction house and more than the margin above what a vendor pays.
+--   a green + or an orange -: an essence that sells for more converted (see Disenchant.Convert). +: combine
+--     three lesser into a greater, shown once there are three in the bags; -: split a greater into three lesser.
 --   nothing: list it on the auction house, or there's nothing to compare (an item that can be listed but has
 --     no auction price yet).
 -- Soulbound gear can't be listed or traded, so it's only compared on a character who can disenchant. Gear
@@ -21,14 +23,36 @@ local BagIcons = VS.BagIcons
 
 local COIN = "Interface\\MoneyFrame\\UI-GoldIcon"
 local DISENCHANT = "Interface\\Buttons\\UI-GroupLoot-DE-Up" -- the loot roll's Disenchant button
+local TEXTURES = {
+  vendor = COIN,
+  disenchant = DISENCHANT,
+  combine = "Interface\\AddOns\\Auctionator_VendorSniper\\Textures\\Combine",
+  split = "Interface\\AddOns\\Auctionator_VendorSniper\\Textures\\Split",
+}
 local ICON_SIZE = 13
 
 local function IsOn()
   return VendorSniperDB ~= nil and VS.GetSetting("vendorBagIcons") ~= false -- nil: saved settings not loaded yet
 end
 
--- What to do with an item: "vendor", "disenchant", or nil (list it, or nothing to compare).
--- info: its container item info (itemID, hyperlink or Baganator's itemLink, quality, isBound, hasNoValue).
+-- What to do with an essence before listing it: "combine" or "split", and what one is then worth on the auction
+-- house; nil to list it as it is. Combining takes three lesser ones: all in this character's bags count, for an
+-- alt's in Baganator only that stack.
+local function Conversion(info, bag)
+  local way, _, after = VS.Disenchant.Convert(info.itemID)
+  if way == "combine" then
+    local needed = VS.Disenchant.LESSER_PER_GREATER
+    local count = bag and C_Item.GetItemCount(info.itemID) or info.stackCount or info.itemCount or 0
+    if count < needed then
+      return nil
+    end
+    after = after / needed
+  end
+  return way, after
+end
+
+-- What to do with an item: a key of TEXTURES, or nil (list it, or nothing to compare).
+-- info: its container item info (itemID, hyperlink or Baganator's itemLink, quality, isBound, hasNoValue, count).
 -- bag, slot: where it is in this character's bags; nil for an item seen elsewhere (an alt's bags in Baganator),
 -- which skips the equipment set check and doesn't compare soulbound gear.
 local function Verdict(info, bag, slot)
@@ -64,7 +88,9 @@ local function Verdict(info, bag, slot)
   if not info.isBound or (bag and VS.DisenchantClick.KnowsDisenchant()) then
     disenchant = (VS.Disenchant.GetValue(link) or 0) * cut
   end
-  local listed = math.max(auction, disenchant) -- the best the auction house pays, for the item or its materials
+  local convert, converted = Conversion(info, bag)
+  -- the best the auction house pays, for the item, its materials or what it converts into
+  local listed = math.max(auction, disenchant, (converted or 0) * cut)
   if listed <= 0 then
     return nil
   end
@@ -74,6 +100,7 @@ local function Verdict(info, bag, slot)
   elseif disenchant > auction then
     return "disenchant"
   end
+  return convert
 end
 
 local function UpdateButton(button)
@@ -91,10 +118,8 @@ local function UpdateButton(button)
   if not icon then
     return
   end
-  if verdict == "vendor" then
-    icon:SetTexture(COIN)
-  elseif verdict == "disenchant" then
-    icon:SetTexture(DISENCHANT)
+  if verdict then
+    icon:SetTexture(TEXTURES[verdict])
   end
   icon:SetShown(verdict and true or false)
 end
@@ -144,10 +169,8 @@ local function BaganatorUpdate(icon, details)
   end
   local verdict = IsOn() and details and details.itemLink
     and Verdict(details, BaganatorSlot(icon.VendorSniperButton, details.itemLink))
-  if verdict == "vendor" then
-    icon:SetTexture(COIN)
-  elseif verdict == "disenchant" then
-    icon:SetTexture(DISENCHANT)
+  if verdict then
+    icon:SetTexture(TEXTURES[verdict])
   end
   return verdict and true or false
 end
@@ -166,7 +189,7 @@ local function RegisterBaganator()
     return
   end
   BagIcons.baganator = true
-  api.RegisterCornerWidget("Profiteer: sell to vendor or disenchant", "profiteer_vendor_disenchant",
+  api.RegisterCornerWidget("Profiteer: vendor, disenchant, combine or split", "profiteer_vendor_disenchant",
     BaganatorUpdate, BaganatorInit, { corner = "top_right", priority = 1 })
 end
 
@@ -231,6 +254,23 @@ local sets = CreateFrame("Frame")
 VS.SafeRegister(sets, "EQUIPMENT_SETS_CHANGED")
 sets:SetScript("OnEvent", function()
   BagIcons.Refresh()
+end)
+-- a third lesser essence arriving, or leaving: the + comes or goes on every stack of them, in other bags too
+local enough = ""
+local counts = CreateFrame("Frame")
+VS.SafeRegister(counts, "BAG_UPDATE_DELAYED")
+counts:SetScript("OnEvent", function()
+  if not IsOn() then
+    return
+  end
+  local now = ""
+  for _, itemID in ipairs(VS.Disenchant.LESSER_ESSENCES) do
+    now = now .. (C_Item.GetItemCount(itemID) >= VS.Disenchant.LESSER_PER_GREATER and "1" or "0")
+  end
+  if now ~= enough then
+    enough = now
+    BagIcons.Refresh()
+  end
 end)
 VS.On("SETTINGS_CHANGED", function(key)
   if key == "vendorBagIcons" or key == "vendorBagMargin" then

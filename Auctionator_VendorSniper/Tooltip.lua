@@ -134,6 +134,22 @@ local function AddDisenchantLines(tooltip, link, data)
   AddUsualLine(tooltip, value, materials, sells)
 end
 
+-- What the + or - on an essence in the bags means: "Split into 3 Lesser Magic Essence  6s 45c (+34%)".
+local function AddEssenceLine(tooltip, link)
+  if VS.GetSetting("vendorBagIcons") == false then
+    return
+  end
+  local way, into, worth, gain = VS.Disenchant.Convert(C_Item.GetItemInfoInstant(link))
+  if not way then
+    return
+  end
+  local count = VS.Disenchant.LESSER_PER_GREATER
+  tooltip:AddDoubleLine((way == "combine" and "Combine %d into %s" or "Split into %d %s"):format(count,
+    MaterialName(into)), WHITE_FONT_COLOR:WrapTextInColorCode(GetMoneyString(worth, true)) .. " "
+    .. GREEN_FONT_COLOR:WrapTextInColorCode(("(+%d%%)"):format(gain * 100 + 0.5)),
+    LABEL_COLOR.r, LABEL_COLOR.g, LABEL_COLOR.b)
+end
+
 -- What a merchant charges for the item, when Auctionator has seen it at one (its "Vendor" line is what a
 -- merchant pays). Says which is cheaper to buy from: the merchant, or the auction house.
 local function AddMerchantPriceLine(tooltip, link)
@@ -426,6 +442,10 @@ local function OnItemTooltip(tooltip, data)
       end
     end
     ok, err = pcall(AddDisenchantLines, tooltip, link, data)
+    if not ok then
+      VS.Debug("tooltip error: %s", tostring(err))
+    end
+    ok, err = pcall(AddEssenceLine, tooltip, link)
     if not ok then
       VS.Debug("tooltip error: %s", tostring(err))
     end

@@ -228,7 +228,7 @@ Checkbox("sellJunk", "Sell junk automatically",
 Checkbox("merchantBulkBuy", "Right-click to buy any amount",
   "Right-clicking a stackable item at a merchant asks how many to buy, beyond one stack.")
 Checkbox("vendorBagIcons", "Vendor and disenchant icons in bags",
-  "A coin on bag items better sold to a vendor; the disenchant icon on ones worth disenchanting.")
+  "A coin: sell to a vendor. Disenchant icon: disenchant. + or - on essences: combine or split first.")
 PercentField("vendorBagMargin", "Worth listing above vendor by",
   "The coin shows unless the auction house (after its 5% cut) pays this much more. 0% = whichever pays"
   .. " more.")
