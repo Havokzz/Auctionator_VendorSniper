@@ -1,6 +1,6 @@
 # Auctionator: Profiteer (Vendor Sniper & Crafting)
 
-[![Support on Ko-fi](https://img.shields.io/badge/SUPPORT-KO--FI-ff5e5b?style=for-the-badge&logo=kofi&logoColor=white&labelColor=555555)](https://ko-fi.com/havokzz) [![Discord: get help](https://img.shields.io/badge/DISCORD-GET%20HELP-add8e6?style=for-the-badge&logo=discord&logoColor=5865F2&labelColor=555555)](https://discord.gg/N4DDkD7UK9) [![Pmail: a better mailbox, by the same author](https://raw.githubusercontent.com/Havokzz/Auctionator_VendorSniper/main/media/badges/pmail.png "Pmail: a better mailbox for WoW Forever, by the same author")](https://www.curseforge.com/projects/1858125 "Pmail: a better mailbox for WoW Forever, by the same author")
+[![Support on Ko-fi](https://img.shields.io/badge/SUPPORT-KO--FI-ff5e5b?style=for-the-badge&logo=kofi&logoColor=white&labelColor=555555)](https://ko-fi.com/havokzz) [![Discord: get help](https://img.shields.io/badge/DISCORD-GET%20HELP-add8e6?style=for-the-badge&logo=discord&logoColor=5865F2&labelColor=555555)](https://discord.gg/N4DDkD7UK9) [![Pmail: a better mailbox, by the same author](https://cdn.jsdelivr.net/gh/Havokzz/Auctionator_VendorSniper@v2.14.1/media/badges/pmail.png "Pmail: a better mailbox for WoW Forever, by the same author")](https://www.curseforge.com/projects/1858125 "Pmail: a better mailbox for WoW Forever, by the same author") [![Profiteer Services: find customers for your professions in WoW Forever, by the same author](https://cdn.jsdelivr.net/gh/Havokzz/Auctionator_VendorSniper@main/media/badges/profiteer-services.png "Profiteer Services: find customers for your professions in WoW Forever, by the same author")](https://www.curseforge.com/projects/1901856 "Profiteer Services: find customers for your professions in WoW Forever, by the same author")
 
 *Formerly Auctionator: Vendor Sniper & Crafting.*
 
@@ -12,13 +12,13 @@ An unofficial companion add-on for [Auctionator](https://www.curseforge.com/wow/
 
 The add-on adds one **Profiteer** tab to the auction house, with **Vendor Deals**, **Gear**, **Crafting**, **Mat Sniper**, **Merchant's Favor**, **Writs** and **Darkmoon** as tabs inside it.
 
-![The Mat Sniper tab: a shopping list of materials with a max price each, one ticked for sniping](https://raw.githubusercontent.com/Havokzz/Auctionator_VendorSniper/main/media/screenshots/mat-sniper.png?v=2.7.0)
+![The Mat Sniper tab: a shopping list of materials with a max price each, one ticked for sniping](https://cdn.jsdelivr.net/gh/Havokzz/Auctionator_VendorSniper@v2.14.1/media/screenshots/mat-sniper.png)
 
 ## Vendor Deals
 
 Lists every auction selling for less than a vendor will pay for it, or less than its disenchant materials are worth, with the risk that a disenchant comes out at a loss.
 
-![The Vendor Deals tab after a scan, with the disenchant risk of each deal](https://raw.githubusercontent.com/Havokzz/Auctionator_VendorSniper/main/media/screenshots/vendor-deals.png)
+![The Vendor Deals tab after a scan, with the disenchant risk of each deal](https://cdn.jsdelivr.net/gh/Havokzz/Auctionator_VendorSniper@v2.14.1/media/screenshots/vendor-deals.png)
 
 - **Scan** runs a quick summary scan of the whole auction house. It's Auctionator's own scan, so Auctionator's prices update at the same time, and scans started from Auctionator's button fill this list too. Click it again to stop the scan; the deals found so far stay.
 - Deals are sorted by profit per item, with how much each item earns and the total for every unit on sale. The **Sort** dropdown can put the best **return on gold** first instead (most profit for the gold spent), or the **lowest risk**.
@@ -33,7 +33,7 @@ Lists every auction selling for less than a vendor will pay for it, or less than
 
 Finds leveling gear on the auction house for about what a vendor pays for it, so you can wear it for a few levels and sell it back for nearly what you paid.
 
-![The Gear tab: leveling gear at or near vendor price, sorted by required level](https://raw.githubusercontent.com/Havokzz/Auctionator_VendorSniper/main/media/screenshots/gear-tab.png)
+![The Gear tab: leveling gear at or near vendor price, sorted by required level](https://cdn.jsdelivr.net/gh/Havokzz/Auctionator_VendorSniper@v2.14.1/media/screenshots/gear-tab.png)
 
 - Uses the same scan as Vendor Deals. Set the **required level** range (auto is your level -5 to +5; type a range like 20-30 for an alt) and how much above vendor price you'll **pay up to** (for example vendor price + 10%). The **Vs vendor** column shows what wearing a piece really costs you.
 - **Upgrades only**: just gear better than what you're wearing. With [Forever Leveling BiS](https://www.curseforge.com/wow/addons/forever-leveling-bis) installed (pick your spec with /bis), its scores for your spec decide; without it, Polestar's or the item level.
@@ -46,7 +46,7 @@ Finds leveling gear on the auction house for about what a vendor pays for it, so
 
 A window that keeps track of what your Vendor Deals purchases earned, day by day.
 
-![The Profits window: profit per day for vendor flips and disenchants, with a running total](https://raw.githubusercontent.com/Havokzz/Auctionator_VendorSniper/main/media/screenshots/profits-window.png)
+![The Profits window: profit per day for vendor flips and disenchants, with a running total](https://cdn.jsdelivr.net/gh/Havokzz/Auctionator_VendorSniper@v2.14.1/media/screenshots/profits-window.png)
 
 - **Vendor flips** count as soon as you buy them, since a vendor always pays the same. **Disenchants** count when you disenchant the item: the materials that came out, at their auction price after the 5% cut, against what you paid.
 - A chart of the profit per day, split into vendor flips and disenchants, with a line for the running total. Show the last 7, 30 or 90 days, and point at a day to see its numbers.
@@ -57,7 +57,7 @@ A window that keeps track of what your Vendor Deals purchases earned, day by day
 
 Lists your recipes by profit, or by any column you click: material cost (from the auction house or a vendor, whichever is cheaper) against what the crafted item sells for.
 
-![The Crafting tab, recipes sorted by profit](https://raw.githubusercontent.com/Havokzz/Auctionator_VendorSniper/main/media/screenshots/crafting-tab.png)
+![The Crafting tab, recipes sorted by profit](https://cdn.jsdelivr.net/gh/Havokzz/Auctionator_VendorSniper@v2.14.1/media/screenshots/crafting-tab.png)
 
 - **Update prices** searches every product and material again.
 - **Click a recipe** to open it: a line for each material with how many your crafts need, how many you have in your bags and bank, how many to buy and what they cost. Set how many you want to craft with the **Crafts** box.
@@ -69,9 +69,9 @@ Lists your recipes by profit, or by any column you click: material cost (from th
 - Recipes are learned when you open a profession window.
 - In the profession window itself, every recipe shows its profit (green) or loss (red). Enchants show what their materials cost.
 
-![Profit and loss next to each recipe in the profession window](https://raw.githubusercontent.com/Havokzz/Auctionator_VendorSniper/main/media/screenshots/profession-window.png)
+![Profit and loss next to each recipe in the profession window](https://cdn.jsdelivr.net/gh/Havokzz/Auctionator_VendorSniper@v2.14.1/media/screenshots/profession-window.png)
 
-![Enchants show what their materials cost](https://raw.githubusercontent.com/Havokzz/Auctionator_VendorSniper/main/media/screenshots/enchanting-costs.png)
+![Enchants show what their materials cost](https://cdn.jsdelivr.net/gh/Havokzz/Auctionator_VendorSniper@v2.14.1/media/screenshots/enchanting-costs.png)
 
 ## Mat Sniper
 
@@ -88,7 +88,7 @@ A shopping list for crafting materials that get listed far below their usual pri
 
 Ranks every Waylaid Crate by what a point of Merchant's Favor costs, so you know which crates to buy and fill.
 
-![The Merchant's Favor tab: Waylaid Crates with their cheapest fill, ranked by gold per Favor](https://raw.githubusercontent.com/Havokzz/Auctionator_VendorSniper/main/media/screenshots/merchants-favor.png)
+![The Merchant's Favor tab: Waylaid Crates with their cheapest fill, ranked by gold per Favor](https://cdn.jsdelivr.net/gh/Havokzz/Auctionator_VendorSniper@v2.14.1/media/screenshots/merchants-favor.png)
 
 - For each crate: its auction house price, the cheapest bundle that fills it (from the auction house or a vendor), the total, and the gold **per Favor**.
 - Click **Crate** or **Per Favor** to sort by them. Hover a crate to see every bundle that fills it and what each costs; click it to search the crate and its fill in Auctionator.
@@ -99,7 +99,7 @@ Ranks every Waylaid Crate by what a point of Merchant's Favor costs, so you know
 
 The **Writs** tab ranks Craftsman's Writ orders by what a point of supply faction reputation costs, counting the coin from the Coin Pouch.
 
-![The Writs tab: writ orders with their zone, reputation and gold per reputation](https://raw.githubusercontent.com/Havokzz/Auctionator_VendorSniper/main/media/screenshots/craftsman-writs.png)
+![The Writs tab: writ orders with their zone, reputation and gold per reputation](https://cdn.jsdelivr.net/gh/Havokzz/Auctionator_VendorSniper@v2.14.1/media/screenshots/craftsman-writs.png)
 
 - For each order: the zone where it's handed in, the reputation, the order's auction house price, the cheapest way to get the item it asks for (auction house, vendor, or crafting it yourself), the Coin Pouch, and the gold **per rep**. A green + means the coin pays more than the order costs.
 - Run **Update prices** once so the add-on learns the items the orders ask for. Each order counts once per character: orders you've done fade out at the bottom. Click **Zone** to group the orders by zone, to buy everything for one zone in one go.
@@ -122,7 +122,7 @@ Ranks the Darkmoon Faire turn-in items by gold per ticket, so you know the cheap
   - Soulbound gear is only compared on a character who can disenchant it.
 - **Buy any amount**: right-click a stackable item at a merchant to buy several stacks at once. The amount is capped by your money and bag space.
 
-![Buying any amount of thread from a merchant](https://raw.githubusercontent.com/Havokzz/Auctionator_VendorSniper/main/media/screenshots/merchant-bulk-buy.png)
+![Buying any amount of thread from a merchant](https://cdn.jsdelivr.net/gh/Havokzz/Auctionator_VendorSniper@v2.14.1/media/screenshots/merchant-bulk-buy.png)
 
 ## Tooltips
 
@@ -132,7 +132,7 @@ Ranks the Darkmoon Faire turn-in items by gold per ticket, so you know the cheap
 - **Your sell rate**: how much of what you put up for auction actually sold, for example "80% (8 of 10 sold)". It's counted from the auction house's mail when you visit a mailbox: sold and expired auctions count, cancelled ones don't. The Crafting tab shows it too, in its **Sold** column, so a profitable craft that rarely sells stands out.
 - **Recipe profit before you learn it**: at a profession trainer, and on recipe items (Pattern:, Plans:, Recipe: and so on) in the auction house, the tooltip shows the craft's profit, what it sells for and what its reagents cost, so you know before you buy or learn it. Open each profession window once so the add-on knows its recipes.
 
-![A gear tooltip with disenchant value and item counts](https://raw.githubusercontent.com/Havokzz/Auctionator_VendorSniper/main/media/screenshots/tooltip.png)
+![A gear tooltip with disenchant value and item counts](https://cdn.jsdelivr.net/gh/Havokzz/Auctionator_VendorSniper@v2.14.1/media/screenshots/tooltip.png)
 
 ## Disenchanting
 
@@ -142,7 +142,7 @@ Hold **Alt** and click a bag item to disenchant it (needs Enchanting). On a mage
 
 Everything can be changed in **Options > AddOns > Auctionator: Profiteer**, or with `/vsnipe options`. Type `/vsnipe` for the chat commands.
 
-![The options page](https://raw.githubusercontent.com/Havokzz/Auctionator_VendorSniper/main/media/screenshots/options.png)
+![The options page](https://cdn.jsdelivr.net/gh/Havokzz/Auctionator_VendorSniper@v2.14.1/media/screenshots/options.png)
 
 ## For add-on authors
 
