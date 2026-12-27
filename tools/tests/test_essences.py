@@ -1,5 +1,5 @@
 """Loads the whole add-on and checks the bag icons on essences, in the default bags and in Baganator: a + on lesser
-ones worth combining (three in the bags), a - on greater ones worth splitting, nothing when it gains under 5%, and
+ones worth combining (three in the bags), a - on greater ones worth splitting, nothing when it gains under 1%, and
 the tooltip line that says how much. The coin still wins when a vendor pays more."""
 from harness import ADDON, ADDON_NAME, GAME, RECORDING_TOOLTIP, Checker, load, new_lua, toc_files
 
@@ -123,8 +123,10 @@ X(f"BAG = {{ {{ {LESSER}, 2 }}, {{ {LESSER}, 1 }} }}; ContainerFrameCombinedBags
 c.check(L("Seen()") == "+ + none", f"a third one arrives in another stack: + on both by itself ({L('Seen()')})")
 
 X(f"BAG = {{ {{ {LESSER}, 5 }}, {{ {GREATER}, 5 }}, {{ 10978, 5 }} }}")
-prices(100, 310)
-c.check(L("Icons()") == "none none none" and L(f"EssenceLine({LESSER})") == "none", "a gain of 3% isn't worth it")
+prices(1000, 3020)
+c.check(L("Icons()") == "none none none" and L(f"EssenceLine({LESSER})") == "none", "a gain under 1% isn't worth it")
+prices(1000, 3030)
+c.check(L("Icons()") == "+ none none" and "(+1%)" in L(f"EssenceLine({LESSER})"), "from 1%: the + and its line")
 prices(100, 480)
 c.check(L("Icons()") == "+ none none", "shards don't convert")
 prices(100, 480, 200)

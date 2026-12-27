@@ -4,6 +4,8 @@
 
 - Last scan times are shorter: only hours after 1 hour, only days after 1 day.
 - Fixed: the Darkmoon tab said "ago" twice.
+- Fixed: Vendor Deals tooltips left out the bonus stats on "of the ..." gear. Select an item to load them.
+- Bag icons: the + and - on essences show from a 1% gain instead of 5%.
 
 ## 2.14.0
 

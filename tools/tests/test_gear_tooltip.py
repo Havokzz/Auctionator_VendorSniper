@@ -3,7 +3,7 @@ from their listings' links, so after a list build Gear.lua searches for the vers
 one at a time, while nothing else is searching, and keeps each link; a row's tooltip then shows that link (its
 stats) straight away. Pointing at a version not fetched yet shows the auction group's tooltip saying to select it,
 and searches for nothing; selecting it (the Buy button's search, which runs even during a scan) brings its link,
-and the tooltip redraws with its stats."""
+and the tooltip redraws with its stats. Vendor Deals rows show the same tooltip."""
 from harness import ADDON_NAME, GAME, RECORDING_TOOLTIP, Checker, load, new_lua, toc_files
 
 lua = new_lua()
@@ -57,6 +57,8 @@ Fire("ADDON_LOADED", "{ADDON_NAME}"); Fire("PLAYER_LOGIN"); RunTimers()
 INITIALIZERS = {{}}
 VS.UI.CreateGearTab(CreateFrame("Frame"))
 INIT = INITIALIZERS[#INITIALIZERS]
+VS.UI.CreateDealsTab(CreateFrame("Frame"))
+INIT_DEAL = INITIALIZERS[#INITIALIZERS]
 pcall(VS.Gear.SetWatching, true) -- the Gear tab is open
 DELAYED, SEARCHES = {{}}, {{}}
 function Deal(fields)
@@ -75,6 +77,14 @@ function Row(deal)
   local row = CreateFrame("Button")
   rawset(row, "vsBuilt", false) -- a new row (the stand-in frame answers every unknown field)
   INIT(row, deal)
+  return row
+end
+function DealRow(suffix, link) -- a Vendor Deals row: its deal has no suffix of its own, only its item key's
+  local row = CreateFrame("Button")
+  rawset(row, "vsBuilt", false)
+  INIT_DEAL(row, {{ itemID = 9999, icon = 1, name = "Bandit Cinch", link = link, price = 500, value = 900,
+    sellPrice = 900, profit = 400, onSale = 1, quality = 2, via = "vendor",
+    itemKey = {{ itemID = 9999, itemLevel = 25, itemSuffix = suffix }} }})
   return row
 end
 function Hover(row) row.__scripts.OnEnter(row); return TT.shown end
@@ -130,4 +140,23 @@ c.check(len(L("SEARCHES")) == L("N"), "after the scan: it isn't searched for aga
 plain = "|Hitem:2000|h[Plain Gloves]|h"
 c.check(L(f"Hover(Row(Deal({{ link = '{plain}' }})))") == "SetHyperlink " + plain, "gear without a suffix: its link")
 c.check(L("Hover(Row(Deal({})))") == "SetItemByID 9999", "no link at all: the item by ID")
+
+# Vendor Deals
+base = "|Hitem:9999|h[Bandit Cinch]|h"
+X(f"Version(1060, 'of the Owl'); OWL = DealRow(1060, '{base}'); N = #SEARCHES; Hover(OWL)")
+c.check(L("TT.shown") == "SetItemKey 9999" and L("Selecting()"),
+        "Vendor Deals, stats not in yet: not the plain item, but its version, saying to select it")
+c.check(len(L("SEARCHES")) == L("N"), "pointing at it searches for nothing")
+X("OWL.deal.totalProfit, OWL.deal.buyUnits = 400, 1; Results(1060)") # selecting it: the Buy button's search
+c.check(L("TT.shown") == "SetHyperlink " + L("LINKS['9999:1060']") and not L("Selecting()"),
+        "selected: the tooltip redraws with the version's stats")
+c.check(any("One click buys 1" in t for t in L("TT.lines").values()), "with the deal's own lines below them")
+c.check(L(f"Hover(DealRow(1018, '{base}'))") == "SetHyperlink " + L("LINKS['9999:1018']"),
+        "stats the Gear tab loaded show here at once")
+c.check(L(f"Hover(DealRow(0, '{base}'))") == "SetHyperlink " + base and not L("Selecting()"),
+        "gear without a suffix: its link, nothing to select")
+c.check(L("Hover(DealRow(nil, nil))") == "SetItemByID 9999", "no link: the item by ID")
+X("Leave(OWL); TT.shown = nil; Version(1070, 'of the Falcon'); DealRow(1070); Results(1070)")
+c.check(L("TT.shown") is None, "nobody points at the row: no tooltip pops up")
+c.check(L("#ERRORS") == 0, f"no errors ({L('ERRORS[1]')})")
 c.done()

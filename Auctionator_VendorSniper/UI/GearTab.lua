@@ -54,53 +54,11 @@ end
 -- Rows -------------------------------------------------------------------------------------------
 
 local hovered -- the row the mouse is on, to redraw its tooltip when its version's stats arrive
-local SELECT_FOR_STATS = "Select this item to load its stats."
-
--- Until a version's stats are in, the auction group's tooltip says "Items in this group may vary in stats and
--- appearance...": that line, near the top, says how to load them instead (else the note goes at the end).
--- Selecting the row searches for that version (the Buy button's search), which brings them.
-local function ShowSelectForStats()
-  for i = 1, GameTooltip:NumLines() do
-    local line = _G["GameTooltipTextLeft" .. i]
-    local text = line and line:GetText()
-    if text and text:find("may vary in stats", 1, true) then
-      line:SetText(SELECT_FOR_STATS)
-      line:SetTextColor(0.4, 0.8, 1)
-      return
-    end
-  end
-  GameTooltip:AddLine(SELECT_FOR_STATS, 0.4, 0.8, 1, true)
-end
 
 local function ShowRowTooltip(row)
   local deal = row.deal
   GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
-  local key = deal.itemKey
-  -- a random-suffix version ("of the Eagle"): its own link from its listings, with its stats (Gear.lua keeps
-  -- them from the background fetch after a scan and from selecting a row). Until then, the auction group's
-  -- tooltip, saying to select it.
-  local shown, waiting
-  if deal.suffix then
-    local link = Gear.VersionLinkFor(deal)
-    if link then
-      shown = pcall(GameTooltip.SetHyperlink, GameTooltip, link)
-    end
-    if not shown then
-      shown = GameTooltip.SetItemKey
-        and pcall(GameTooltip.SetItemKey, GameTooltip, key.itemID, key.itemLevel or 0, deal.suffix)
-      waiting = true
-    end
-  end
-  if waiting then
-    ShowSelectForStats()
-  end
-  if not shown then
-    if deal.link then
-      GameTooltip:SetHyperlink(deal.link)
-    else
-      GameTooltip:SetItemByID(deal.itemID)
-    end
-  end
+  UI.SetDealTooltip(deal)
   if deal.suffix and deal.via ~= "craft" then
     GameTooltip:AddLine("The cheapest version on sale. Other versions (\"of the ...\") can cost more.", 0.7, 0.7,
       0.7, true)

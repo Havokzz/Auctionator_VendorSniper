@@ -89,6 +89,33 @@ end
 
 -- Rows -------------------------------------------------------------------------------------------
 
+local hovered -- the row the mouse is on, to redraw its tooltip when its version's stats arrive
+
+local function ShowRowTooltip(row)
+  local deal = row.deal
+  GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
+  UI.SetDealTooltip(deal)
+  GameTooltip:AddLine(" ")
+  GameTooltip:AddLine(("Vendor sell price: %s each"):format(VS.FormatMoney(deal.sellPrice)), 1, 1, 1)
+  if deal.via == "disenchant" then
+    GameTooltip:AddLine(("Disenchant value: %s each, after the 5%% auction house cut (used here)"):format(
+      VS.FormatMoney(deal.value)), 1, 1, 1)
+  end
+  GameTooltip:AddLine(("Cheapest on the auction house: %s each"):format(VS.FormatMoney(deal.price)), 1, 1, 1)
+  if deal.totalProfit then
+    GameTooltip:AddLine(("One click buys %d for a total profit of %s."):format(deal.buyUnits or 0,
+      VS.FormatMoney(deal.totalProfit)), 1, 1, 1)
+  else
+    GameTooltip:AddLine("The total profit shows once the item has been checked (when it's next to buy).",
+      0.7, 0.7, 0.7)
+  end
+  if deal.outcomes then
+    AddRiskLines(deal)
+  end
+  GameTooltip:AddLine("Click to buy this one next.", 0.6, 0.8, 1)
+  GameTooltip:Show()
+end
+
 local function BuildRow(row)
   row.vsBuilt = true
   row.highlight = row:CreateTexture(nil, "HIGHLIGHT")
@@ -117,36 +144,13 @@ local function BuildRow(row)
     end
   end)
   row:SetScript("OnEnter", function(self)
-    if not self.deal then
-      return
+    hovered = self
+    if self.deal then
+      ShowRowTooltip(self)
     end
-    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-    if self.deal.link then
-      GameTooltip:SetHyperlink(self.deal.link)
-    else
-      GameTooltip:SetItemByID(self.deal.itemID)
-    end
-    GameTooltip:AddLine(" ")
-    GameTooltip:AddLine(("Vendor sell price: %s each"):format(VS.FormatMoney(self.deal.sellPrice)), 1, 1, 1)
-    if self.deal.via == "disenchant" then
-      GameTooltip:AddLine(("Disenchant value: %s each, after the 5%% auction house cut (used here)"):format(
-        VS.FormatMoney(self.deal.value)), 1, 1, 1)
-    end
-    GameTooltip:AddLine(("Cheapest on the auction house: %s each"):format(VS.FormatMoney(self.deal.price)), 1, 1, 1)
-    if self.deal.totalProfit then
-      GameTooltip:AddLine(("One click buys %d for a total profit of %s."):format(self.deal.buyUnits or 0,
-        VS.FormatMoney(self.deal.totalProfit)), 1, 1, 1)
-    else
-      GameTooltip:AddLine("The total profit shows once the item has been checked (when it's next to buy).",
-        0.7, 0.7, 0.7)
-    end
-    if self.deal.outcomes then
-      AddRiskLines(self.deal)
-    end
-    GameTooltip:AddLine("Click to buy this one next.", 0.6, 0.8, 1)
-    GameTooltip:Show()
   end)
   row:SetScript("OnLeave", function()
+    hovered = nil
     GameTooltip:Hide()
   end)
 end
@@ -695,6 +699,13 @@ function UI.CreateDealsTab(parent)
     sessionText:SetText(SessionText())
   end
 
+  VS.On("GEAR_VERSION_LINK", function(key)
+    local deal = hovered and hovered.deal
+    if deal and deal.itemKey and GameTooltip:GetOwner() == hovered
+      and key == deal.itemID .. ":" .. (deal.itemKey.itemSuffix or 0) then
+      ShowRowTooltip(hovered)
+    end
+  end)
   VS.On("DEALS_CHANGED", function()
     if panel:IsShown() then
       RefreshList()

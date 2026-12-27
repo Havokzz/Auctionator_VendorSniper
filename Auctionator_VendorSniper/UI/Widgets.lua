@@ -300,3 +300,48 @@ function UI.TimeAgo(seconds)
   end
   return ("%dd ago"):format(math.floor(seconds / 86400))
 end
+
+-- Item tooltips in the lists ----------------------------------------------------------------------
+
+local SELECT_FOR_STATS = "Select this item to load its stats."
+
+-- Until a version's stats are in, the auction group's tooltip says "Items in this group may vary in stats and
+-- appearance...": that line, near the top, says how to load them instead (else the note goes at the end).
+-- Selecting the row searches for that version (the Buy button's search), which brings them.
+local function ShowSelectForStats()
+  for i = 1, GameTooltip:NumLines() do
+    local line = _G["GameTooltipTextLeft" .. i]
+    local text = line and line:GetText()
+    if text and text:find("may vary in stats", 1, true) then
+      line:SetText(SELECT_FOR_STATS)
+      line:SetTextColor(0.4, 0.8, 1)
+      return
+    end
+  end
+  GameTooltip:AddLine(SELECT_FOR_STATS, 0.4, 0.8, 1, true)
+end
+
+-- Fills GameTooltip with a deal's item. A random-suffix version ("of the Eagle"): its own link from its listings,
+-- with its stats (Gear.lua keeps them from every search for a version: selecting a row, or the Gear tab's
+-- background fetch). Until then, the auction group's tooltip, saying to select it.
+function UI.SetDealTooltip(deal)
+  local key = deal.itemKey
+  local suffix = key and key.itemSuffix or 0
+  if suffix ~= 0 then
+    local link = VS.Gear.VersionLinkFor(key)
+    if link and pcall(GameTooltip.SetHyperlink, GameTooltip, link) then
+      return
+    end
+  end
+  if suffix == 0 or not (GameTooltip.SetItemKey
+    and pcall(GameTooltip.SetItemKey, GameTooltip, key.itemID, key.itemLevel or 0, suffix)) then
+    if deal.link then
+      GameTooltip:SetHyperlink(deal.link)
+    else
+      GameTooltip:SetItemByID(deal.itemID)
+    end
+  end
+  if suffix ~= 0 then
+    ShowSelectForStats()
+  end
+end

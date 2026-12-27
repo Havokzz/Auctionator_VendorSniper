@@ -229,7 +229,7 @@ local ESSENCE_PAIRS = {
   { LESSER_NETHER, GREATER_NETHER }, { LESSER_ETERNAL, GREATER_ETERNAL },
 }
 local LESSER_PER_GREATER = 3
-local CONVERT_GAIN = 0.05 -- less than this isn't worth the clicks, and would flip with every small price change
+local CONVERT_GAIN = 0.01 -- converting is free, so any gain worth the clicks counts
 local PAIR_OF, IS_LESSER = {}, {}
 Disenchant.LESSER_ESSENCES = {}
 Disenchant.LESSER_PER_GREATER = LESSER_PER_GREATER

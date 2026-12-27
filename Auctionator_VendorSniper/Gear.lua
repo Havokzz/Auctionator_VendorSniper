@@ -862,7 +862,7 @@ end
 -- searched for in the background, one at a time while the Gear tab is open and nothing else is searching (a
 -- scan, sniping, a buy), and each one's first listing's link is kept for the session; so is one from any other
 -- search for a version (selecting a row searches for it, even during a scan). Pointing at a row searches for
--- nothing: its tooltip says to select it. GEAR_VERSION_LINK (deal key) fires when a link arrives.
+-- nothing: its tooltip says to select it. GEAR_VERSION_LINK ("itemID:suffix") fires when a link arrives.
 local QUEUE_MAX = 60   -- versions queued per list build, from the top of the list
 local TRIES = 2        -- searches per version before giving up on it (until /reload)
 local SEARCH_TIMEOUT = 5
@@ -871,8 +871,9 @@ local fetchQueue, queued, tried = {}, {}, {}
 local fetching -- the version being searched for: { key, itemKey }
 local retryPending = false
 
-function Gear.VersionLinkFor(deal)
-  return deal and versionLinks[deal.key]
+-- itemKey: the version's auction house item key. Vendor Deals uses it too (its deals are keyed by item alone).
+function Gear.VersionLinkFor(itemKey)
+  return versionLinks[itemKey.itemID .. ":" .. (itemKey.itemSuffix or 0)]
 end
 
 -- True while a version is being searched for (Prices.lua leaves these searches out of its price refresh).
