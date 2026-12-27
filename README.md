@@ -120,6 +120,7 @@ Ranks the Darkmoon Faire turn-in items by gold per ticket, so you know the cheap
   - The disenchant icon (the one from loot rolls) when the item's disenchant materials are worth more than the item itself.
   - A green + on lesser essences worth combining into a greater one, and an orange - on greater essences worth splitting into three lesser ones, when that sells for at least 1% more. The essence's tooltip shows how much.
   - Soulbound gear is only compared on a character who can disenchant it.
+  - Shows in the default bags and in Baganator (in Baganator, top right of the item; move it in Baganator's icon corner settings).
 - **Buy any amount**: right-click a stackable item at a merchant to buy several stacks at once. The amount is capped by your money and bag space.
 
 ![Buying any amount of thread from a merchant](https://cdn.jsdelivr.net/gh/Havokzz/Auctionator_VendorSniper@v2.14.1/media/screenshots/merchant-bulk-buy.png)
