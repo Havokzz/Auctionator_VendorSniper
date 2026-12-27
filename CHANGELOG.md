@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Last scan times are shorter: only hours after 1 hour, only days after 1 day.
+- Fixed: the Darkmoon tab said "ago" twice.
+
 ## 2.14.0
 
 - Bag icons: a green + on lesser essences worth combining, an orange - on greater ones worth splitting.

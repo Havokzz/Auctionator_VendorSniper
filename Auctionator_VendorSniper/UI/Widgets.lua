@@ -289,11 +289,14 @@ function UI.ClickToEdit(panel, text, opts)
   return control
 end
 
+-- "just now", "35 min ago", then only the hours ("16h ago"), then only the days ("2d ago").
 function UI.TimeAgo(seconds)
   if seconds < 60 then
     return "just now"
   elseif seconds < 3600 then
     return ("%d min ago"):format(math.floor(seconds / 60))
+  elseif seconds < 86400 then
+    return ("%dh ago"):format(math.floor(seconds / 3600))
   end
-  return ("%dh %dm ago"):format(math.floor(seconds / 3600), math.floor(seconds % 3600 / 60))
+  return ("%dd ago"):format(math.floor(seconds / 86400))
 end

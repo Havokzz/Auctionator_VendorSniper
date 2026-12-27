@@ -46,7 +46,7 @@ local function ShowRowTooltip(row)
     data.tickets == 1 and "" or "s"), 1, 1, 1, 1, 1, 1)
   if data.unit then
     local source = data.buyer and ("vendor, %s"):format(VS.Prices.CharacterName(data.buyer)) or data.source
-    local when = data.listedAt and (", " .. UI.TimeAgo(time() - data.listedAt) .. " ago")
+    local when = data.listedAt and (", " .. UI.TimeAgo(time() - data.listedAt))
       or (data.age and (", " .. data.age .. "d ago") or "")
     GameTooltip:AddDoubleLine(("Each (%s%s)"):format(source, when),
       Money(data.unit), 1, 1, 1, 1, 1, 1)
@@ -223,7 +223,7 @@ function UI.CreateDarkmoonTab(parent)
       .. " buys count the dearer listings too and never more than is on sale.", 1, 1, 1, true)
     local age = Darkmoon.ListingsAge()
     if age then
-      GameTooltip:AddLine("Last checked " .. UI.TimeAgo(time() - age) .. " ago.", 0.6, 0.8, 1)
+      GameTooltip:AddLine("Last checked " .. UI.TimeAgo(time() - age) .. ".", 0.6, 0.8, 1)
     end
     GameTooltip:Show()
   end)
@@ -536,7 +536,7 @@ function UI.CreateDarkmoonTab(parent)
     end
     local basis = "Estimate at the lowest price; Update prices for the real cost."
     if liveSteps == step then
-      basis = ("Priced from the listings, checked %s ago."):format(UI.TimeAgo(time() - (Darkmoon.ListingsAge() or
+      basis = ("Priced from the listings, checked %s."):format(UI.TimeAgo(time() - (Darkmoon.ListingsAge() or
         time())))
     elseif liveSteps > 0 then
       basis = "Partly from the listings, partly at the lowest price."
