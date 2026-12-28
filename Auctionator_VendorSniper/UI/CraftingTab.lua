@@ -26,6 +26,13 @@ local COLUMNS = {
 }
 local NAME_RIGHT = -606
 
+-- How a crafted item sells best (Crafting.lua's via), as the Sells for column shows it.
+local SOLD_BY = {
+  AH = Crafting.SALE_COLORS.AH .. "(AH)|r",
+  vendor = Crafting.SALE_COLORS.vendor .. "(vendor)|r",
+  disenchant = Crafting.SALE_COLORS.disenchant .. "(DE)|r",
+}
+
 -- Short profession names for the narrow Profession column; others show their first four letters.
 local SHORT_PROFESSION = {
   Alchemy = "Alch", Blacksmithing = "BS", Cooking = "Cook", Enchanting = "Ench", Engineering = "Eng",
@@ -146,7 +153,7 @@ local function ShowRowTooltip(row)
     GameTooltip:AddDoubleLine(("   %dx %s"):format(reagent.quantity, name), price, 1, 1, 1, 1, 1, 1)
   end
   if data.revenue then
-    GameTooltip:AddDoubleLine(("Sells for (best: %s)"):format(data.via), Money(data.revenue), 1, 0.82, 0, 1, 1, 1)
+    GameTooltip:AddDoubleLine(("Sells for %s"):format(SOLD_BY[data.via]), Money(data.revenue), 1, 0.82, 0, 1, 1, 1)
   else
     GameTooltip:AddLine("No auction or vendor price for the crafted item yet.", 1, 0.5, 0.5)
   end
@@ -415,7 +422,7 @@ local function InitRow(row, data)
   row.craftable:SetText(data.craftable > 0 and data.craftable or (GREY .. "0|r"))
   row.made:SetText(data.made == math.floor(data.made) and data.made or ("%.1f"):format(data.made))
   row.cost:SetText(Money(data.cost) .. (data.unpriced > 0 and (RED .. " +?|r") or ""))
-  row.revenue:SetText(data.revenue and ("%s %s(%s)|r"):format(VS.FormatMoney(data.revenue), GREY, data.via) or "?")
+  row.revenue:SetText(data.revenue and ("%s %s"):format(VS.FormatMoney(data.revenue), SOLD_BY[data.via]) or "?")
   if data.profit then
     row.profit:SetText((data.profit >= 0 and GREEN or RED) .. (data.profit < 0 and "-" or "")
       .. VS.FormatMoney(math.abs(data.profit)) .. "|r")
@@ -538,6 +545,12 @@ function UI.CreateCraftingTab(parent)
           GameTooltip:AddLine("   " .. skillUp.color .. skillUp.text .. "|r")
         end
         GameTooltip:AddLine("Opening the profession window updates it.", 0.7, 0.7, 0.7, true)
+      elseif sort == "revenue" then
+        GameTooltip:AddLine("The best of these, after the auction house's 5% cut:", 1, 1, 1, true)
+        GameTooltip:AddLine("   " .. SOLD_BY.AH .. " sell it on the auction house")
+        GameTooltip:AddLine("   " .. SOLD_BY.vendor .. " sell it to a vendor")
+        GameTooltip:AddLine("   " .. SOLD_BY.disenchant .. " disenchant it and sell the materials")
+        GameTooltip:AddLine("DE only counts on a character with Enchanting.", 0.7, 0.7, 0.7, true)
       end
       GameTooltip:Show()
     end)
@@ -584,7 +597,7 @@ function UI.CreateCraftingTab(parent)
   hint:SetPoint("BOTTOMLEFT", 4, 12)
   hint:SetPoint("RIGHT", panel, "RIGHT", -8, 0)
   hint:SetText("Prices come from Auctionator's last scan (Update prices scans again). Sells for = the best of"
-    .. " auction house (after the 5% cut), vendor, or disenchanting. Click a recipe to see its materials.")
+    .. " auction house (after the 5% cut), vendor, or disenchanting (DE). Click a recipe to see its materials.")
 
   local bar = CreateFrame("Frame", nil, panel)
   bar:SetPoint("BOTTOMLEFT", 4, 4)

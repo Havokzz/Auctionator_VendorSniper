@@ -1,7 +1,8 @@
 """Runs the real UI/ProfessionsWindow.lua against a stand-in Professions window and checks the crafting info under
 a recipe's reagents: with Auctionator's lines showing ("To Craft:", "Profit:"), Profiteer adds only "Sell rate:"
 after them; without them (Auctionator's crafting info turned off, or not there), Profiteer shows its own block
-with To Craft, Profit and Sell rate. Also Sales.RateText, which words the rate for tooltips and this line."""
+with To Craft, Profit and Sell rate. Both also say what the item sells for on the auction house, to a vendor and
+disenchanted, and a profit in the recipe list is coloured by the best of them. Also Sales.RateText, which words the rate for tooltips and this line."""
 from harness import Checker, load, new_lua
 
 STANDINS = r"""
@@ -37,6 +38,7 @@ function NewFrame(parent)
   function f:Hide() self.shown = false end
   function f:IsShown() return self.shown end
   function f:IsVisible() return self.shown end
+  function f:GetRight() return 200 end
   function f:GetBottom() return self.bottom or 100 end
   function f:GetParent() return self.parent end
   function f:CreateFontString() return FontString() end
@@ -47,7 +49,10 @@ local function Color(code)
   return { WrapTextInColorCode = function(_, t) return code .. t .. "|r" end }
 end
 NORMAL_FONT_COLOR, WHITE_FONT_COLOR, RED_FONT_COLOR = Color("<gold>"), Color("<white>"), Color("<red>")
-GREEN_FONT_COLOR, YELLOW_FONT_COLOR = Color("<green>"), Color("<yellow>")
+GREEN_FONT_COLOR, YELLOW_FONT_COLOR, GRAY_FONT_COLOR = Color("<green>"), Color("<yellow>"), Color("<grey>")
+BIND = 0
+C_Item = { GetItemInfo = function() return "Arcanite Rod", nil, 2, 1, 1, "", "", 1, "", 1, 0, 7, 0, BIND end }
+function wipe(t) for k in pairs(t) do t[k] = nil end return t end
 function GetMoneyString(c) return tostring(c) .. "c" end
 
 -- the Professions window: one recipe picked
@@ -74,7 +79,8 @@ end
 -- Profiteer's side
 SETTINGS = {}
 RATE = { ["|Hitem:16206|h[Arcanite Rod]|h"] = "<green>64%|r (16 of 25 sold)" }
-EVAL = { cost = 752712, unpriced = 0, profit = 34741 }
+EVAL = { output = 16206, cost = 752712, unpriced = 0, profit = 34741, via = "AH",
+  sales = { AH = 787453, vendor = 5000, disenchant = 60000 } }
 RECIPES = { [100] = { output = 16206, reagents = { { itemID = 12360, quantity = 3 } } } }
 VS = {}
 local listeners = {}
@@ -84,7 +90,7 @@ function VS.Debug(fmt, ...) DEBUG = string.format(fmt, ...) end
 function VS.GetSetting(k) return SETTINGS[k] end
 function VS.FormatMoney(c) return tostring(c) .. "c" end
 VS.Sales = { RateText = function(item) return RATE[item] end }
-VS.Crafting = { Evaluate = function() return EVAL end, LoadItems = function() end }
+VS.Crafting = { SALE_COLORS = { AH = "<blue>", vendor = "<coin>", disenchant = "<purple>" }, Evaluate = function() return EVAL end, LoadItems = function() end }
 VS.Recipes = { ReadRecipe = function(id) return RECIPES[id] end }
 VS.Prices = { Cheapest = function() return 1 end }
 """
@@ -108,23 +114,25 @@ def fresh(with_auctionator=True):
     return lua
 
 
+SALES = "<blue>AH: |r<white>787453c|r\n<coin>Vendor: |r<grey>5000c|r\n<purple>DE: |r<grey>60000c|r"
 lua = fresh()
 L = lua.eval
 lua.execute("AF:UpdateTotal()")
-c.check(L("AF.Total:GetText()") == "To Craft: 752712c\nProfit: 34741c\n<gold>Sell rate: |r<white><green>64%|r (16 of 25 sold)|r",
-        "Auctionator's lines showing: Sell rate added after them")
-c.check(L("AF:GetHeight()") == 48, "its frame grows by one line (16)")
+c.check(L("AF.Total:GetText()") == "To Craft: 752712c\nProfit: 34741c\n" + SALES
+        + "\n<gold>Sell rate: |r<white><green>64%|r (16 of 25 sold)|r",
+        "Auctionator's lines showing: what each way of selling pays and Sell rate added after them, the best in white")
+c.check(L("AF:GetHeight()") == 96, "its frame grows by four lines (16 each)")
 c.check(L("OwnText()") is None, "Profiteer's own block stays hidden")
 
 lua.execute("Pick({ recipeID = 200, name = 'Iron Buckle' })")
 c.check(L("AF.Total:GetText()") == "To Craft: 752712c\nProfit: 34741c" and L("AF:GetHeight()") == 32,
-        "a recipe with no sales yet: Auctionator's lines untouched")
+        "a recipe Profiteer doesn't know, with no sales yet: Auctionator's lines untouched")
 
 lua.execute("RECIPE = { recipeID = 100, name = 'Arcanite Rod' }; AF:Hide(); Pick(RECIPE)")
-c.check(L("OwnText()") == "<gold>To Craft: |r<white>752712c|r\n<gold>Profit: |r<white>34741c|r\n"
-        "<gold>Sell rate: |r<white><green>64%|r (16 of 25 sold)|r",
-        "Auctionator's crafting info turned off: Profiteer shows To Craft, Profit and Sell rate")
-c.check(L("Own().height") == 48, "three lines tall")
+c.check(L("OwnText()") == "<gold>To Craft: |r<white>752712c|r\n<gold>Profit: |r<white>34741c|r\n" + SALES +
+        "\n<gold>Sell rate: |r<white><green>64%|r (16 of 25 sold)|r",
+        "Auctionator's crafting info turned off: Profiteer shows To Craft, Profit, the three and Sell rate")
+c.check(L("Own().height") == 96, "six lines tall")
 
 lua.execute("AF:Show(); Pick(RECIPE)")
 c.check(L("OwnText()") is None, "Auctionator's showing again: Profiteer's block hides")
@@ -132,19 +140,52 @@ c.check(L("OwnText()") is None, "Auctionator's showing again: Profiteer's block 
 lua = fresh(with_auctionator=False)
 L = lua.eval
 lua.execute("Pick(RECIPE)")
-c.check(L("OwnText()") is not None and L("OwnText()").count("\n") == 2,
-        "no Auctionator frame at all: Profiteer's own three lines")
-lua.execute("EVAL = { cost = 5000, unpriced = 1, profit = nil }; Pick(RECIPE)")
+c.check(L("OwnText()") is not None and L("OwnText()").count("\n") == 5,
+        "no Auctionator frame at all: Profiteer's own six lines")
+lua.execute("EVAL = { output = 1, cost = 5000, unpriced = 0, profit = 1000, via = 'disenchant',"
+            " sales = { vendor = 300, disenchant = 6000 } }; Pick(RECIPE)")
+c.check("<blue>AH: |r<grey>?|r\n<coin>Vendor: |r<grey>300c|r\n<purple>DE: |r<white>6000c|r" in L("OwnText()"),
+        "disenchanting pays best: it's the white one; no auction price yet: a ?")
+lua.execute("BIND = 1; EVAL.via, EVAL.sales = 'vendor', { vendor = 300 }; Pick(RECIPE)")
+c.check("AH: " not in L("OwnText()") and "DE: " not in L("OwnText()") and "<coin>Vendor: |r<white>300c|r" in L("OwnText()"),
+        "it binds when crafted and this character can't disenchant: only the vendor")
+lua.execute("BIND = 0")
+lua.execute("EVAL = { output = 1, cost = 5000, unpriced = 1, profit = nil, sales = {} }; Pick(RECIPE)")
 c.check("To Craft: |r<white>5000c +?|r" in L("OwnText()") and "Profit: |r<white>?|r" in L("OwnText()"),
         "a material with no price: To Craft '+?', Profit '?'")
-lua.execute("EVAL = { cost = 5000, unpriced = 0, profit = -1200 }; Pick(RECIPE)")
+lua.execute("EVAL = { output = 1, cost = 5000, unpriced = 0, profit = -1200, via = 'AH', sales = { AH = 3800 } }; Pick(RECIPE)")
 c.check("Profit: |r<white><red>-1200c|r|r" in L("OwnText()"), "a loss shows in red with a minus")
 lua.execute("RECIPES[300] = { reagents = { { itemID = 1, quantity = 1 } } }; Pick({ recipeID = 300, name = 'Enchant' })")
 c.check(L("OwnText()") == "<gold>To Craft: |r<white>5000c|r", "an enchant (no item made): To Craft only")
 lua.execute("SETTINGS.sellRateTooltip = false; Pick({ recipeID = 100, name = 'Arcanite Rod' })")
-c.check("Sell rate" not in L("OwnText()") and L("OwnText()").count("\n") == 1, "Your sell rate off: no Sell rate line")
+c.check("Sell rate" not in L("OwnText()") and L("OwnText()").count("\n") == 2, "Your sell rate off: no Sell rate line")
 lua.execute("SETTINGS.professionProfits = false; Pick(RECIPE)")
 c.check(L("OwnText()") is None, "both settings off: nothing shown")
+
+# the recipe list: a profit's colour is the best way to sell, a loss is red
+lua = new_lua()
+lua.execute(STANDINS + r"""
+ROW = NewFrame()
+local node = { GetData = function() return { recipeInfo = { recipeID = 100 } } end }
+local list = NewFrame()
+function list:Update() end
+function list:ForEachFrame(fn) fn(ROW, node) end
+ProfessionsFrame.CraftingPage.RecipeList = { ScrollBox = list }
+AF = MakeAuctionatorFrame()
+function VS.On(n, fn) LISTEN = LISTEN or {}; LISTEN[n] = fn end
+""")
+load(lua, "UI/ProfessionsWindow.lua")
+lua.execute("""for _, f in ipairs(FRAMES) do if f.scripts.OnEvent then f.scripts.OnEvent(f, "TRADE_SKILL_SHOW") end end; RunTimers()
+function Row(via, profit) EVAL.via, EVAL.profit = via, profit; LISTEN.PRICES_UPDATED(); RunTimers(); return ROW.vsProfit:GetText() end""")
+row = lua.eval("Row")
+c.check([row("AH", 500), row("vendor", 40), row("disenchant", 900)]
+        == ["<blue>+500c|r", "<coin>+40c|r", "<purple>+900c|r"], "the recipe list: a profit in the colour of the best way to sell")
+c.check(row("disenchant", -70) == "|cffff5050-70c|r", "a loss stays red")
+L = lua.eval
+c.check("<purple>DE: |r<white>60000c|r" in L("AF.Total:GetText()"), "new prices refresh the picked recipe's lines too")
+lua.execute("SETTINGS.professionProfits, SETTINGS.sellRateTooltip = false, false; LISTEN.SETTINGS_CHANGED('professionProfits'); RunTimers()")
+c.check(L("ROW.vsProfit:GetText()") == "" and L("AF.Total:GetText()") == "To Craft: 752712c\nProfit: 34741c"
+        and L("AF:GetHeight()") == 32, "turned off: the profit and the lines go at once")
 
 # Sales.RateText, as tooltips and this line word it
 lua = new_lua()

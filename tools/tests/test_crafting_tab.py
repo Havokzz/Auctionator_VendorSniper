@@ -50,6 +50,8 @@ lua.execute(f"""
 rawset(_G, "VendorSniperDB", {{}})
 Fire("ADDON_LOADED", "{ADDON_NAME}"); Fire("PLAYER_LOGIN"); RunTimers()
 VS.Prices.Auction = function(id) return PRICES[id] end
+ENCHANTER = true
+IsPlayerSpell = function(id) return id == 13262 and ENCHANTER end; IsSpellKnown = IsPlayerSpell
 VS.Prices.AuctionByLink = function() return nil end
 for name in pairs(WINDOWS) do OpenWindow(name) end
 INITIALIZERS = {{}}
@@ -150,6 +152,24 @@ tip = L("Tip('Bracers')")
 c.check("Chance of a loss, disenchanting one | |cffffff0038%|r" in tip, f"2 or 3 Soul Dust is a loss: 38% ({tip!r})")
 c.check("kill-up" not in tip, "no skill-up line in the tooltip: the Prof. column shows it")
 c.check("Chance of a loss" not in L("Tip('Silk Bag')"), "no loss chance on a craft sold as it is")
+
+# how each craft sells best, and without Enchanting
+c.check(L("Cell('Bracers', 'revenue')").endswith("|cffa335ee(DE)|r"), "disenchanting: a purple DE")
+c.check(L("Cell('Silk Bag', 'revenue')").endswith("|cff40ff40(AH)|r"), "the auction house: a green AH")
+c.check("Sells for |cffa335ee(DE)|r" in tip, "the tooltip says it the same way")
+X("ENCHANTER = false; PANEL.__scripts.OnShow(PANEL)")
+c.check("(DE)" not in L("Cell('Bracers', 'revenue')") and L("Cell('Bracers', 'revenue')").endswith("|cffffd100(vendor)|r"),
+        "no Enchanting: the next best, a gold vendor")
+c.check("Chance of a loss" not in L("Tip('Bracers')"), "and no chance of a loss from disenchanting")
+X("PRICES[4] = 900")
+X("PANEL.__scripts.OnShow(PANEL)")
+c.check(L("Cell('Bracers', 'revenue')").endswith("|cff40ff40(AH)|r"), "or the auction house when that pays more")
+X("PRICES[4] = nil; ENCHANTER = true; PANEL.__scripts.OnShow(PANEL)")
+c.check(L("Cell('Bracers', 'revenue')").endswith("|cffa335ee(DE)|r"), "with Enchanting again: DE")
+X("TT.lines = {}; HEADERS[3].__scripts.OnEnter(HEADERS[3])")
+c.check(any("only counts on a character with Enchanting" in str(t) for t in L("TT.lines").values()),
+        "the Sells for header explains the three")
+
 X("PRICES[11138] = nil")
 c.check(L("VS.Crafting.LossChance(VS.Crafting.GetRows()[1])") is None, "none when a price is missing")
 

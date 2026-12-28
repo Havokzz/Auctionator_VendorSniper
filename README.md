@@ -64,10 +64,11 @@ Lists your recipes by profit, or by any column you click: material cost (from th
 - **Buy missing** buys what you're short of, one material at a time (a click to buy, a click to confirm the quoted price), never more than 20% over Auctionator's price. Untick a material to leave it out; vendor materials are left for a vendor. **Search** opens the recipe and its materials in Auctionator's Shopping tab.
 - **Skill-up colours**: the **Prof.** column is orange, yellow, green or grey, as in the profession window. Click its header to put the recipes that still give skill points first.
 - Click a **column header** to sort by it, and again to reverse. **By profession** lists each profession under its own heading; click a heading to fold it up.
+- **Sells for** is the best of the auction house (AH), a vendor and disenchanting (DE). Disenchanting only counts on a character with Enchanting.
 - Point at a recipe's **Sells for** or **Profit** to see how the profit adds up, including the auction house's 5% cut. For a craft that sells best disenchanted, the tooltip also shows the chance of a loss.
 - **Sold** shows how much of that item you've sold when you put it up for auction (see Your sell rate under Tooltips).
 - Recipes are learned when you open a profession window.
-- In the profession window itself, every recipe shows its profit (green) or loss (red). Enchants show what their materials cost.
+- In the profession window itself, every recipe shows its profit, or its loss in red. A profit's colour is the best way to sell the item: green for the auction house, gold for a vendor, purple for disenchanting. Click a recipe to see what each of them pays. Enchants show what their materials cost.
 
 ![Profit and loss next to each recipe in the profession window](https://cdn.jsdelivr.net/gh/Havokzz/Auctionator_VendorSniper@v2.14.1/media/screenshots/profession-window.png)
 

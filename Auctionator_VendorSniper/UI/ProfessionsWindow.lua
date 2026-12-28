@@ -1,13 +1,14 @@
 local _, VS = ...
 
--- Shows each recipe's profit (green) or loss (red) at the right edge of its row in Blizzard's profession
--- window, with the same numbers as the Crafting tab. "?" means a price is missing. Recipes that make no
+-- Shows each recipe's profit or loss at the right edge of its row in Blizzard's profession window, with the same
+-- numbers as the Crafting tab. A profit's colour says how to sell the item (Crafting.SALE_COLORS: auction house,
+-- vendor or disenchant), a loss is red. "?" means a price is missing. Recipes that make no
 -- item (enchants) show what their materials cost instead, in grey. Setting: professionProfits.
 -- The window is Blizzard_Professions, loaded on demand, so the hook is installed the first time it opens.
 
 local Crafting, Recipes = VS.Crafting, VS.Recipes
 
-local GREEN, RED, GREY = "|cff40ff40", "|cffff5050", "|cff808080"
+local RED, GREY = "|cffff5050", "|cff808080"
 
 local hooked = false
 local cache = {} -- recipeID -> text ("" when there's nothing to show)
@@ -42,7 +43,7 @@ local function ProfitText(recipeID)
     if row.profit == nil then
       text = GREY .. "?|r"
     elseif row.profit >= 0 then
-      text = GREEN .. "+" .. VS.FormatMoney(row.profit) .. "|r"
+      text = Crafting.SALE_COLORS[row.via] .. "+" .. VS.FormatMoney(row.profit) .. "|r"
     else
       text = RED .. "-" .. VS.FormatMoney(-row.profit) .. "|r"
     end
@@ -155,10 +156,42 @@ local function Hook()
   end
 end
 
--- Auctionator's crafting info under a recipe's reagents ("To Craft:", "Profit:"): a "Sell rate:" line after
--- them, for the item the recipe makes, when you've sold or had some expire (Sales.lua). Same setting as the
--- tooltip line (sellRateTooltip). Auctionator rewrites its text on every update, so the line is added after each.
-local sellRateHooked = false
+-- Auctionator's crafting info under a recipe's reagents ("To Craft:", "Profit:"): after them, what the item sells
+-- for each way (setting: professionProfits), and a "Sell rate:" line when you've sold or had some expire (Sales.lua;
+-- same setting as the tooltip line, sellRateTooltip). Auctionator rewrites its text on every update, so our lines
+-- are added after each.
+local infoHooked = false
+
+local SALES = { { "AH", "AH: " }, { "vendor", "Vendor: " }, { "disenchant", "DE: " } }
+local BIND_ON_PICKUP = 1
+
+local function Money(copper)
+  return GetMoneyString(math.max(0, math.floor(copper + 0.5)), true)
+end
+
+-- "AH: 7s 60c", "Vendor: 3s", "DE: 15s 90c": what one craft sells for each way, after the auction house's cut, the
+-- best in white. A way that isn't possible is left out; an auction price that isn't known yet is a "?".
+local function AddSaleLines(lines, row)
+  for _, sale in ipairs(SALES) do
+    local way, label = sale[1], sale[2]
+    local value = row.sales[way]
+    if value or (way == "AH" and select(14, C_Item.GetItemInfo(row.output)) ~= BIND_ON_PICKUP) then
+      lines[#lines + 1] = Crafting.SALE_COLORS[way] .. label .. "|r"
+        .. (way == row.via and WHITE_FONT_COLOR or GRAY_FONT_COLOR):WrapTextInColorCode(value and Money(value) or "?")
+    end
+  end
+end
+
+-- What each way of selling pays, for the recipe a schematic form shows. Empty for enchants, or when it's off.
+local function SaleLines(form)
+  local lines = {}
+  local info = form and form.GetRecipeInfo and form:GetRecipeInfo()
+  local recipe = info and VS.GetSetting("professionProfits") ~= false and Recipes.ReadRecipe(info.recipeID, true)
+  if recipe and recipe.output then
+    AddSaleLines(lines, Crafting.Evaluate(info.recipeID, recipe))
+  end
+  return lines
+end
 
 -- "Sell rate: 64% (16 of 25 sold)" for the recipe a schematic form shows, or nil.
 local function SellRateLine(form)
@@ -174,33 +207,36 @@ local function SellRateLine(form)
   return text and (NORMAL_FONT_COLOR:WrapTextInColorCode("Sell rate: ") .. WHITE_FONT_COLOR:WrapTextInColorCode(text))
 end
 
-local function AddSellRate(frame)
+local function AddOwnLines(frame)
   if not frame.Total then
     return
   end
-  local line = SellRateLine(frame:GetParent())
-  if not line then
+  local lines = SaleLines(frame:GetParent())
+  lines[#lines + 1] = SellRateLine(frame:GetParent())
+  if #lines == 0 then
     return
   end
   local before = frame.Total:GetText()
+  local added = #lines
   if before and before ~= "" then
-    frame.Total:SetText(before .. "\n" .. line)
-    frame:SetHeight(frame:GetHeight() + 16) -- Auctionator's 16 per line
+    table.insert(lines, 1, before)
   else
-    frame.Total:SetText(line)
+    added = added - 1 -- its height already has room for one line
   end
+  frame.Total:SetText(table.concat(lines, "\n"))
+  frame:SetHeight(frame:GetHeight() + 16 * added) -- Auctionator's 16 per line
 end
 
-local function HookSellRate()
+local function HookInfo()
   local frame = AuctionatorCraftingInfoProfessionsFrame
-  if sellRateHooked or not frame or not frame.UpdateTotal then
+  if infoHooked or not frame or not frame.UpdateTotal then
     return
   end
-  sellRateHooked = true
+  infoHooked = true
   hooksecurefunc(frame, "UpdateTotal", function(self)
-    local ok, err = pcall(AddSellRate, self)
+    local ok, err = pcall(AddOwnLines, self)
     if not ok then
-      VS.Debug("sell rate line failed: %s", tostring(err))
+      VS.Debug("crafting info lines failed: %s", tostring(err))
     end
   end)
   if frame:IsShown() then
@@ -210,17 +246,13 @@ end
 
 -- When Auctionator's crafting info isn't showing (turned off in Auctionator's options, or not there at all),
 -- Profiteer shows its own in the same place: "To Craft:" (the materials at their cheapest source), "Profit:"
--- (the Crafting tab's: the best sale after the auction house cut, less the materials) and "Sell rate:".
--- To Craft and Profit follow the professionProfits setting, Sell rate the sellRateTooltip one.
+-- (the Crafting tab's: the best sale after the auction house cut, less the materials), what the item sells for each
+-- way and "Sell rate:". All but Sell rate (sellRateTooltip) follow the professionProfits setting.
 local ownInfo
 
 local function AuctionatorInfoShown()
   local frame = AuctionatorCraftingInfoProfessionsFrame
   return frame and frame:IsShown() and frame.Total and (frame.Total:GetText() or "") ~= ""
-end
-
-local function Money(copper)
-  return GetMoneyString(math.max(0, math.floor(copper + 0.5)), true)
 end
 
 local function OwnInfoLines(form)
@@ -242,6 +274,7 @@ local function OwnInfoLines(form)
           or RED_FONT_COLOR:WrapTextInColorCode("-" .. Money(-row.profit))
         lines[#lines + 1] = NORMAL_FONT_COLOR:WrapTextInColorCode("Profit: ")
           .. WHITE_FONT_COLOR:WrapTextInColorCode(profit)
+        AddSaleLines(lines, row)
       end
     end
   end
@@ -320,10 +353,10 @@ events:SetScript("OnEvent", function()
     VS.Debug("profession window hook failed: %s", tostring(err))
   end
   -- Auctionator makes its frame when the window first loads: hook it now, or once it's there
-  pcall(HookSellRate)
-  if not sellRateHooked then
+  pcall(HookInfo)
+  if not infoHooked then
     C_Timer.After(0, function()
-      pcall(HookSellRate)
+      pcall(HookInfo)
     end)
   end
   pcall(HookOwnInfo)
@@ -331,6 +364,15 @@ events:SetScript("OnEvent", function()
   VS.Crafting.LoadItems()
   RefreshAll()
 end)
+
+-- The picked recipe's lines again: Auctionator's block (ours are added after its own), or our own block.
+local function RefreshInfo()
+  local frame = AuctionatorCraftingInfoProfessionsFrame
+  if infoHooked and frame and frame:IsVisible() then
+    frame:UpdateTotal()
+  end
+  UpdateOwnInfoSoon()
+end
 
 -- prices or item data changed: recalculate the visible rows
 local refreshPending = false
@@ -342,7 +384,7 @@ local function RefreshSoon()
   C_Timer.After(0.2, function()
     refreshPending = false
     RefreshAll()
-    UpdateOwnInfoSoon()
+    RefreshInfo()
   end)
 end
 VS.On("SALES_CHANGED", RefreshSoon) -- auction mail counted: the sell rate
@@ -357,5 +399,6 @@ VS.On("PRICES_UPDATED", RefreshSoon) -- Auctionator saved new prices (see Prices
 VS.On("SETTINGS_CHANGED", function(key)
   if key == "professionProfits" then
     RefreshAll()
+    RefreshInfo()
   end
 end)

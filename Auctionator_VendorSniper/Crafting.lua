@@ -3,7 +3,7 @@ local _, VS = ...
 -- Profit of every recipe this character knows, from Auctionator's prices.
 --   cost    = sum of reagents at their cheapest source (auction house, or a vendor if it sells them)
 --   revenue = items made x the best way to sell one: auction house (minus the 5% cut), a vendor, or
---             disenchanting it and selling the materials (minus the 5% cut)
+--             disenchanting it and selling the materials (minus the 5% cut), if this character can disenchant
 --   profit  = revenue - cost
 
 VS.Crafting = {}
@@ -56,30 +56,43 @@ local function CraftableFromBags(recipe)
   return count or 0
 end
 
--- The best way to sell one crafted item: value, "AH" / "vendor" / "disenchant", and the auction house
--- price before the 5% cut (nil when it sells to a vendor, which takes no cut).
+-- The colour of each way to sell a crafted item, everywhere it's shown. The purple is Vendor Deals' DE.
+Crafting.SALE_COLORS = { AH = "|cff40ff40", vendor = "|cffffd100", disenchant = "|cffa335ee" }
+
+-- The best way to sell one crafted item: value, "AH" / "vendor" / "disenchant", the auction house price before the
+-- 5% cut (nil when it sells to a vendor, which takes no cut), and what each way pays: { AH, vendor, disenchant },
+-- without the ones that aren't possible or have no price.
 local function BestSale(itemID)
   local best, via, listed = nil, nil, nil
+  local sales = {}
   local auction = VS.Prices.Auction(itemID)
   if auction then
-    best, via, listed = math.floor(auction * AH_CUT), "AH", auction
+    sales.AH = math.floor(auction * AH_CUT)
+    best, via, listed = sales.AH, "AH", auction
   end
   local sellPrice = VS.ItemData.GetSellInfo(itemID)
-  if sellPrice and sellPrice > 0 and (not best or sellPrice > best) then
-    best, via, listed = sellPrice, "vendor", nil
+  if sellPrice and sellPrice > 0 then
+    sales.vendor = sellPrice
+    if not best or sellPrice > best then
+      best, via, listed = sellPrice, "vendor", nil
+    end
   end
-  local disenchant = VS.Disenchant.GetValue(itemID)
-  if disenchant and disenchant > 0 and (not best or disenchant * AH_CUT > best) then
-    best, via, listed = math.floor(disenchant * AH_CUT), "disenchant", disenchant
+  -- without Enchanting it isn't a way to sell: the profit would be one this character can't make
+  local disenchant = VS.DisenchantClick.KnowsDisenchant() and VS.Disenchant.GetValue(itemID)
+  if disenchant and disenchant > 0 then
+    sales.disenchant = math.floor(disenchant * AH_CUT)
+    if not best or disenchant * AH_CUT > best then
+      best, via, listed = sales.disenchant, "disenchant", disenchant
+    end
   end
-  return best, via, listed
+  return best, via, listed, sales
 end
 
 -- Cost, sale value and profit of one recipe: { recipeID, profession, name, icon, output, link, made, cost,
--- unpriced, revenue, listed, via, profit, age, craftable, sellRate, sold, ended, difficulty,
+-- unpriced, revenue, listed, via, sales, profit, age, craftable, sellRate, sold, ended, difficulty,
 -- reagents = { {itemID, quantity, price, source, buyer} } } (buyer: the character a vendor price is for).
 -- listed is what everything one craft makes sells for on the auction house before the 5% cut (nil when
--- it's sold to a vendor).
+-- it's sold to a vendor). sales is what one craft makes sold each way, after the cut: { AH, vendor, disenchant }.
 -- profit is nil when a price is missing.
 function Crafting.Evaluate(recipeID, recipe, professionName)
   local cost, unpriced, reagents = 0, 0, {}
@@ -93,7 +106,10 @@ function Crafting.Evaluate(recipeID, recipe, professionName)
       unpriced = unpriced + 1
     end
   end
-  local sale, via, listed = BestSale(recipe.output)
+  local sale, via, listed, sales = BestSale(recipe.output)
+  for way, value in pairs(sales) do
+    sales[way] = math.floor(value * recipe.made)
+  end
   local revenue = sale and math.floor(sale * recipe.made) or nil
   local name, link, quality = C_Item.GetItemInfo(recipe.output)
   local sellRate, sold, ended = VS.Sales.Rate(name or recipe.name)
@@ -111,6 +127,7 @@ function Crafting.Evaluate(recipeID, recipe, professionName)
     revenue = revenue,
     listed = revenue and listed and math.floor(listed * recipe.made) or nil,
     via = via,
+    sales = sales,
     profit = revenue and unpriced == 0 and (revenue - cost) or nil,
     age = via == "AH" and VS.Prices.AgeDays(recipe.output) or nil,
     craftable = CraftableFromBags(recipe),

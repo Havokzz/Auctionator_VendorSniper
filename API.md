@@ -80,7 +80,7 @@ opened. Returns nil for an unknown recipe, else a table:
 | `cost` | the reagents at their cheapest, without the `unpriced` ones |
 | `unpriced` | how many reagents have no price |
 | `revenue` | what one craft sells for at its best, after the auction house's cut |
-| `soldBy` | how: `"auction"`, `"vendor"` or `"disenchant"` |
+| `soldBy` | how: `"auction"`, `"vendor"` or `"disenchant"` (only when this character can disenchant) |
 | `profit` | `revenue - cost`, nil when a price is missing |
 | `reagents` | list of `{ itemID, quantity, price, source }` |
 
