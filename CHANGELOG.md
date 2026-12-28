@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.15.1
+
+- Fixed: crafts are valued by disenchanting on every character again. Only Bind on Pickup crafts need Enchanting.
+
 ## 2.15.0
 
 - Crafting: disenchanting only counts towards a craft's profit when your character has Enchanting.
