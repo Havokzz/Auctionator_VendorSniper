@@ -1,11 +1,13 @@
 # Changelog
 
-## Unreleased
+## 2.15.0
 
 - Crafting: disenchanting only counts towards a craft's profit when your character has Enchanting.
 - Crafting tab: AH, vendor and DE (disenchant) in the Sells for column each have their own colour.
 - Profession window: click a recipe to compare what the auction house, a vendor and disenchanting pay for it.
 - Profession window: a profit's colour shows the best way to sell: green AH, blue vendor, purple DE. Losses stay red.
+
+Thanks to mootank for the idea!
 
 ## 2.14.1
 
