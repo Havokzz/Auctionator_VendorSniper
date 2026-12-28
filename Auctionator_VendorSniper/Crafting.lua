@@ -57,7 +57,8 @@ local function CraftableFromBags(recipe)
 end
 
 -- The colour of each way to sell a crafted item, everywhere it's shown. The purple is Vendor Deals' DE.
-Crafting.SALE_COLORS = { AH = "|cff40ff40", vendor = "|cffffd100", disenchant = "|cffa335ee" }
+-- Not gold for a vendor: the lines around it in the profession window are gold.
+Crafting.SALE_COLORS = { AH = "|cff40ff40", vendor = "|cff4dbfff", disenchant = "|cffa335ee" }
 
 -- The best way to sell one crafted item: value, "AH" / "vendor" / "disenchant", the auction house price before the
 -- 5% cut (nil when it sells to a vendor, which takes no cut), and what each way pays: { AH, vendor, disenchant },

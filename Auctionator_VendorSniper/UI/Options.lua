@@ -246,7 +246,7 @@ Checkbox("itemCounts", "Item counts on your characters",
 
 Header("Professions")
 Checkbox("professionProfits", "Profit in the profession window",
-  "Each recipe shows its profit (green: AH, gold: vendor, purple: disenchant) or loss (red); enchants their cost.")
+  "Each recipe shows its profit (green: AH, blue: vendor, purple: disenchant) or loss (red); enchants their cost.")
 Checkbox("recipeTooltips", "Recipe profit before you learn it",
   "Trainer and recipe item tooltips show the craft's profit. Open the profession window once first.")
 Checkbox("altClickDisenchant", "Alt+click to disenchant",

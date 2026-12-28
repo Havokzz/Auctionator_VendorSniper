@@ -158,8 +158,8 @@ c.check(L("Cell('Bracers', 'revenue')").endswith("|cffa335ee(DE)|r"), "disenchan
 c.check(L("Cell('Silk Bag', 'revenue')").endswith("|cff40ff40(AH)|r"), "the auction house: a green AH")
 c.check("Sells for |cffa335ee(DE)|r" in tip, "the tooltip says it the same way")
 X("ENCHANTER = false; PANEL.__scripts.OnShow(PANEL)")
-c.check("(DE)" not in L("Cell('Bracers', 'revenue')") and L("Cell('Bracers', 'revenue')").endswith("|cffffd100(vendor)|r"),
-        "no Enchanting: the next best, a gold vendor")
+c.check("(DE)" not in L("Cell('Bracers', 'revenue')") and L("Cell('Bracers', 'revenue')").endswith("|cff4dbfff(vendor)|r"),
+        "no Enchanting: the next best, a blue vendor")
 c.check("Chance of a loss" not in L("Tip('Bracers')"), "and no chance of a loss from disenchanting")
 X("PRICES[4] = 900")
 X("PANEL.__scripts.OnShow(PANEL)")
