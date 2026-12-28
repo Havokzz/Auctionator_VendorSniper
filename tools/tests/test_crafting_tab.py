@@ -17,7 +17,7 @@ C_Item.GetItemInfo = StrictItemInfo(function(item)
   local id = IdOf(item)
   local name = NAMES[id] or ("Mat" .. id)
   if id == 4 then -- a level 33 green
-    return name, "|Hitem:4|h[Bracers]|h", 2, 33, 28, "Armor", "Mail", 1, "INVTYPE_WRIST", 1, 10, 4, 3
+    return name, "|Hitem:4|h[Bracers]|h", 2, 33, 28, "Armor", "Mail", 1, "INVTYPE_WRIST", 1, 10, 4, 3, BIND or 2
   end
   return name, "|Hitem:" .. id .. "|h[" .. name .. "]|h", 1, 20, 0, "Trade Goods", "x", 20, "", 1, 0, 7, 0
 end)
@@ -153,21 +153,25 @@ c.check("Chance of a loss, disenchanting one | |cffffff0038%|r" in tip, f"2 or 3
 c.check("kill-up" not in tip, "no skill-up line in the tooltip: the Prof. column shows it")
 c.check("Chance of a loss" not in L("Tip('Silk Bag')"), "no loss chance on a craft sold as it is")
 
-# how each craft sells best, and without Enchanting
+# how each craft sells best; without Enchanting, only Bind on Pickup crafts aren't disenchanted
 c.check(L("Cell('Bracers', 'revenue')").endswith("|cffa335ee(DE)|r"), "disenchanting: a purple DE")
 c.check(L("Cell('Silk Bag', 'revenue')").endswith("|cff40ff40(AH)|r"), "the auction house: a green AH")
 c.check("Sells for |cffa335ee(DE)|r" in tip, "the tooltip says it the same way")
 X("ENCHANTER = false; PANEL.__scripts.OnShow(PANEL)")
+c.check(L("Cell('Bracers', 'revenue')").endswith("|cffa335ee(DE)|r"), "no Enchanting, Bind on Equip: still DE")
+X("BIND = 0; PANEL.__scripts.OnShow(PANEL)")
+c.check(L("Cell('Bracers', 'revenue')").endswith("|cffa335ee(DE)|r"), "no Enchanting, no binding at all: still DE")
+X("BIND = 1; PANEL.__scripts.OnShow(PANEL)")
 c.check("(DE)" not in L("Cell('Bracers', 'revenue')") and L("Cell('Bracers', 'revenue')").endswith("|cff4dbfff(vendor)|r"),
-        "no Enchanting: the next best, a blue vendor")
+        "no Enchanting, Bind on Pickup: the next best, a blue vendor")
 c.check("Chance of a loss" not in L("Tip('Bracers')"), "and no chance of a loss from disenchanting")
 X("PRICES[4] = 900")
 X("PANEL.__scripts.OnShow(PANEL)")
 c.check(L("Cell('Bracers', 'revenue')").endswith("|cff40ff40(AH)|r"), "or the auction house when that pays more")
 X("PRICES[4] = nil; ENCHANTER = true; PANEL.__scripts.OnShow(PANEL)")
-c.check(L("Cell('Bracers', 'revenue')").endswith("|cffa335ee(DE)|r"), "with Enchanting again: DE")
+c.check(L("Cell('Bracers', 'revenue')").endswith("|cffa335ee(DE)|r"), "Bind on Pickup, with Enchanting: DE")
 X("TT.lines = {}; HEADERS[3].__scripts.OnEnter(HEADERS[3])")
-c.check(any("only counts on a character with Enchanting" in str(t) for t in L("TT.lines").values()),
+c.check(any("only count as DE on a character with Enchanting" in str(t) for t in L("TT.lines").values()),
         "the Sells for header explains the three")
 
 X("PRICES[11138] = nil")

@@ -550,7 +550,8 @@ function UI.CreateCraftingTab(parent)
         GameTooltip:AddLine("   " .. SOLD_BY.AH .. " sell it on the auction house")
         GameTooltip:AddLine("   " .. SOLD_BY.vendor .. " sell it to a vendor")
         GameTooltip:AddLine("   " .. SOLD_BY.disenchant .. " disenchant it and sell the materials")
-        GameTooltip:AddLine("DE only counts on a character with Enchanting.", 0.7, 0.7, 0.7, true)
+        GameTooltip:AddLine("Bind on Pickup items only count as DE on a character with Enchanting.", 0.7, 0.7,
+          0.7, true)
       end
       GameTooltip:Show()
     end)

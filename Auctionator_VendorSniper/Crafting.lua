@@ -3,7 +3,7 @@ local _, VS = ...
 -- Profit of every recipe this character knows, from Auctionator's prices.
 --   cost    = sum of reagents at their cheapest source (auction house, or a vendor if it sells them)
 --   revenue = items made x the best way to sell one: auction house (minus the 5% cut), a vendor, or
---             disenchanting it and selling the materials (minus the 5% cut), if this character can disenchant
+--             disenchanting it and selling the materials (minus the 5% cut)
 --   profit  = revenue - cost
 
 VS.Crafting = {}
@@ -60,6 +60,14 @@ end
 -- Not gold for a vendor: the lines around it in the profession window are gold.
 Crafting.SALE_COLORS = { AH = "|cff40ff40", vendor = "|cff4dbfff", disenchant = "|cffa335ee" }
 
+local BIND_ON_PICKUP = 1
+
+-- Whether a crafted item can end up disenchanted: always when it can be sent to an enchanter (Bind on Equip, or no
+-- binding); Bind on Pickup only when this character can disenchant it.
+local function CanBeDisenchanted(itemID)
+  return select(14, C_Item.GetItemInfo(itemID)) ~= BIND_ON_PICKUP or VS.DisenchantClick.KnowsDisenchant()
+end
+
 -- The best way to sell one crafted item: value, "AH" / "vendor" / "disenchant", the auction house price before the
 -- 5% cut (nil when it sells to a vendor, which takes no cut), and what each way pays: { AH, vendor, disenchant },
 -- without the ones that aren't possible or have no price.
@@ -78,8 +86,7 @@ local function BestSale(itemID)
       best, via, listed = sellPrice, "vendor", nil
     end
   end
-  -- without Enchanting it isn't a way to sell: the profit would be one this character can't make
-  local disenchant = VS.DisenchantClick.KnowsDisenchant() and VS.Disenchant.GetValue(itemID)
+  local disenchant = CanBeDisenchanted(itemID) and VS.Disenchant.GetValue(itemID)
   if disenchant and disenchant > 0 then
     sales.disenchant = math.floor(disenchant * AH_CUT)
     if not best or disenchant * AH_CUT > best then

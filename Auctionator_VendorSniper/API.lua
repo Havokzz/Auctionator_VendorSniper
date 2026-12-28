@@ -124,9 +124,9 @@ end
 -- { recipeID, name, profession, learned, itemID, made, cost, unpriced, revenue, soldBy, profit,
 --   reagents = { { itemID, quantity, price, source } } }
 -- cost: the reagents at their cheapest, leaving out the `unpriced` ones without a price. revenue: what it makes at
--- its best, after the auction house's cut; soldBy: "auction", "vendor" or "disenchant" (only when this character can
--- disenchant). profit is nil when a price is missing. An enchant makes no item: itemID, revenue, soldBy and
--- profit are nil.
+-- its best, after the auction house's cut; soldBy: "auction", "vendor" or "disenchant" (for a Bind on Pickup
+-- item, only when this character can disenchant). profit is nil when a price is missing. An enchant makes no
+-- item: itemID, revenue, soldBy and profit are nil.
 function API.GetCraftInfo(recipeID)
   if not Ready() or type(recipeID) ~= "number" then
     return nil
