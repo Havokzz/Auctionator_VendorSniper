@@ -21,6 +21,7 @@ Prices.lua
 Disenchant.lua
 Scan.lua
 Buy.lua
+GearSuffixes.lua
 Gear.lua
 AutoSell.lua
 Profits.lua

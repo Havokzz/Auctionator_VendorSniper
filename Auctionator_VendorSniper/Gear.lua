@@ -130,11 +130,18 @@ local function ListenToFLB(api)
   end
 end
 
--- An item's link, for a random-suffix version that version's (its stats are in the suffix). Nil while the game
--- hasn't loaded it: the plain item's link would have none of the version's stats.
+-- An item's link, for a random-suffix version that version's, with its stats: a listing's own link when there is
+-- one, else one made with the suffix's bonus. A suffix our table doesn't have gets the plain item's stats. Nil
+-- while the game hasn't loaded it: the plain item's link would have none of the version's stats.
 local function VersionLink(itemID, suffix, info)
   if suffix then
-    local _, link = GetItemInfo(("item:%d::::::%d"):format(itemID, suffix))
+    local real = Gear.VersionLinkFor({ itemID = itemID, itemSuffix = suffix })
+    if real then
+      return real
+    end
+    local bonus = VS.GearSuffixes.Bonus(itemID, suffix)
+    local _, link = GetItemInfo(bonus and ("item:%d::::::::::::1:%d"):format(itemID, bonus)
+      or ("item:%d::::::%d"):format(itemID, suffix))
     return link
   end
   local _, link = GetItemInfo(itemID)
