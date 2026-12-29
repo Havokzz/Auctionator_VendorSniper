@@ -7,6 +7,7 @@
 2. Lines longer than 120 characters (the project's limit).
 3. Strings left open at the end of a line: a quote that doesn't close on its own line. Lua only allows that with
    a backslash, so it's almost always a string broken across lines by mistake.
+4. The .toc's file list: a Lua file that isn't in it never loads, and one listed but not there is an error in game.
 
 Exits with 1 when anything is found, so it can stop a script.
 """
@@ -83,6 +84,20 @@ def LongOpen(text):
     return level if level + 1 < len(text) and text[level + 1] == "[" else None
 
 
+def toc_problems(folder, files):
+    """Lua files missing from the folder's .toc, and files it lists twice or that aren't there."""
+    found = []
+    for toc in glob.glob(os.path.join(folder, "*.toc")):
+        with open(toc, encoding="utf-8-sig") as f:
+            listed = [line.strip().replace("\\", "/") for line in f if line.strip() and not line.startswith("#")]
+        there = {os.path.relpath(path, folder).replace(os.sep, "/") for path in files}
+        found += [f"{toc}: {name} isn't listed, so it never loads" for name in sorted(there - set(listed))]
+        found += [f"{toc}: {name} is listed twice" for name in sorted({n for n in listed if listed.count(n) > 1})]
+        found += [f"{toc}: {name} is listed but isn't there" for name in listed
+                  if not os.path.isfile(os.path.join(folder, name))]
+    return found
+
+
 def main():
     folder = sys.argv[1] if len(sys.argv) > 1 else "Auctionator_VendorSniper"
     files = sorted(glob.glob(os.path.join(folder, "**", "*.lua"), recursive=True))
@@ -107,6 +122,10 @@ def main():
         for finding in open_strings(path, text):
             print("string:", finding)
             problems += 1
+
+    for finding in toc_problems(folder, files):
+        print("toc:", finding)
+        problems += 1
 
     print(f"checked {len(files)} files: {problems} problem{'' if problems == 1 else 's'}")
     return 1 if problems else 0

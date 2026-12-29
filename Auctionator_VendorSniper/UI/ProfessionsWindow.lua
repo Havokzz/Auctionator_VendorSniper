@@ -52,9 +52,31 @@ local function ProfitText(recipeID)
   return text
 end
 
+local GAP = 6
+local MIN_NAME = 30 -- pixels; a recipe name is never cut shorter than this
+
+-- TrainerSpells writes a skill chance and its own profit at the right edge of the row, where ours goes: its text
+-- while it's shown, else nil.
+local function TrainerSpellsText(frame)
+  local theirs = frame.tsSkillChance
+  if type(theirs) == "table" and theirs:IsShown() and (theirs:GetText() or "") ~= "" then
+    return theirs
+  end
+  return nil
+end
+
+-- Our text goes at the row's right edge, or just left of TrainerSpells' text.
+local function PlaceProfit(frame)
+  local theirs = TrainerSpellsText(frame)
+  if theirs then
+    frame.vsProfit:SetPoint("RIGHT", theirs, "LEFT", -GAP, 0)
+  else
+    frame.vsProfit:SetPoint("RIGHT", frame, "RIGHT", -6, 0)
+  end
+end
+
 -- Shortens the recipe name (Blizzard's Label, which ends in "..." when cut) so it and the "[7]" craftable
 -- count after it end before our text. Returns false if the row has no position yet.
-local GAP = 6
 local function FitLabel(frame)
   local label, ours = frame.Label, frame.vsProfit
   local text = ours and ours:GetText()
@@ -66,12 +88,16 @@ local function FitLabel(frame)
     return false
   end
   local room = right - 6 - ours:GetStringWidth() - GAP - left
+  local theirs = TrainerSpellsText(frame)
+  if theirs then
+    room = math.max(room - theirs:GetStringWidth() - GAP, MIN_NAME + 1) -- two texts can leave next to no room
+  end
   local count = frame.Count
   if count and count:IsShown() and (count:GetText() or "") ~= "" then
     room = room - count:GetStringWidth() - 4
   end
   local full = label.GetUnboundedStringWidth and label:GetUnboundedStringWidth() or label:GetStringWidth()
-  if room > 30 and full > room then
+  if room > MIN_NAME and full > room then
     label:SetWordWrap(false) -- one line, cut with "..."
     label:SetWidth(room)
   end
@@ -96,13 +122,30 @@ local function ShortenName(frame)
   end
 end
 
+-- Gives the name back the text and width Blizzard set, so a row decorated again starts from those: with a shorter
+-- profit there's room for more of the name, and with profits turned off for all of it. Not when the text isn't the
+-- one we left: Blizzard has set the row up again since, for this recipe or another.
+local function RestoreLabel(frame)
+  local label, was = frame.Label, frame.vsLabel
+  frame.vsLabel = nil
+  if label and was and label:GetText() == was.ours then
+    label:SetText(was.text)
+    label:SetWidth(was.width)
+  end
+end
+
 local function Decorate(frame, elementData, extra)
-  if frame == VS then -- called with the owner first
+  local fresh = frame == VS -- called with the owner first: Blizzard has just set the row up
+  if fresh then
     frame, elementData = elementData, extra
   end
   if type(frame) ~= "table" or not frame.CreateFontString then
     return
   end
+  if fresh then
+    frame.vsLabel = nil
+  end
+  RestoreLabel(frame)
   local node = elementData or (frame.GetElementData and frame:GetElementData())
   local data = node and node.GetData and node:GetData()
   local recipeInfo = data and data.recipeInfo
@@ -114,12 +157,18 @@ local function Decorate(frame, elementData, extra)
   end
   if not frame.vsProfit then
     frame.vsProfit = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    frame.vsProfit:SetPoint("RIGHT", frame, "RIGHT", -6, 0)
     frame.vsProfit:SetJustifyH("RIGHT")
   end
+  PlaceProfit(frame)
   local ok, text = pcall(ProfitText, recipeInfo.recipeID)
   frame.vsProfit:SetText(ok and text or "")
+  local label = frame.Label
+  local was = label and { text = label:GetText(), width = label:GetWidth() }
   ShortenName(frame)
+  if was then
+    was.ours = label:GetText()
+    frame.vsLabel = was
+  end
   if not FitLabel(frame) then
     C_Timer.After(0, function() -- the row isn't placed yet: try once it is
       FitLabel(frame)
@@ -395,7 +444,7 @@ end)
 VS.On("CRAFTING_CHANGED", RefreshSoon)
 VS.On("SCAN_DONE", RefreshSoon)
 VS.On("PRICES_UPDATED", RefreshSoon) -- Auctionator saved new prices (see Prices.lua)
--- Turning it off clears our numbers at once; the full "Enchant ..." names come back as Blizzard redraws the rows.
+-- Turning it off clears our numbers and gives the recipe names back at once.
 VS.On("SETTINGS_CHANGED", function(key)
   if key == "professionProfits" then
     RefreshAll()
