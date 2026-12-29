@@ -17,15 +17,17 @@ local GREY, GREEN, RED = "|cff808080", "|cff40ff40", "|cffff5050"
 
 -- A price input like the game's own: a gold, a silver and a copper box, each with its coin. Tab and Enter
 -- move to the next box; the price is saved once none of the three has focus (OnChanged(copper or nil)).
+-- Silver and copper are wider than two digits need in the game's own font: with a wider one (a font add-on, another
+-- language) the first digit was pushed out of a 24-wide box.
 local COINS = {
   { key = "gold", width = 40, letters = 6, icon = "Interface\\MoneyFrame\\UI-GoldIcon" },
-  { key = "silver", width = 24, letters = 2, icon = "Interface\\MoneyFrame\\UI-SilverIcon" },
-  { key = "copper", width = 24, letters = 2, icon = "Interface\\MoneyFrame\\UI-CopperIcon" },
+  { key = "silver", width = 32, letters = 2, icon = "Interface\\MoneyFrame\\UI-SilverIcon" },
+  { key = "copper", width = 32, letters = 2, icon = "Interface\\MoneyFrame\\UI-CopperIcon" },
 }
 
 local function MoneyInput(parent, OnChanged)
   local input = CreateFrame("Frame", nil, parent)
-  input:SetSize(150, 20)
+  input:SetSize(165, 20)
   local boxes = {}
 
   function input:HasFocus()
@@ -78,7 +80,7 @@ local function MoneyInput(parent, OnChanged)
     box:SetJustifyH("RIGHT")
     -- the digits ran into the box's right edge (a "1" was hard to see): room on the right, in the same font as
     -- every other box
-    box:SetTextInsets(0, 6, 0, 0) -- ("99" still fits the 24-wide silver and copper boxes)
+    box:SetTextInsets(0, 6, 0, 0)
     if previous then
       box:SetPoint("LEFT", previous, "RIGHT", 8, 0)
     else
@@ -428,7 +430,7 @@ function UI.CreateMaterialsTab(parent)
 
   -- headers and rows --------------------------------------------------------------------------------
   local headers = {
-    { "Item", 52 }, { "Max price each", 302 }, { "To buy", 446 }, { "Last check", 516 },
+    { "Item", 52 }, { "Max price each", 294 }, { "To buy", 454 }, { "Last check", 516 },
   }
   for _, header in ipairs(headers) do
     local text = UI.Text(panel, "GameFontNormalSmall")
@@ -481,7 +483,7 @@ function UI.CreateMaterialsTab(parent)
     row.icon:SetPoint("LEFT", row.snipe, "RIGHT", 2, 0)
     row.nameButton = CreateFrame("Button", nil, row)
     row.nameButton:SetPoint("LEFT", row.icon, "RIGHT", 4, 0)
-    row.nameButton:SetSize(236, ROW_HEIGHT)
+    row.nameButton:SetSize(228, ROW_HEIGHT)
     row.name = UI.Text(row.nameButton, "GameFontHighlightSmall")
     row.name:SetAllPoints()
     row.nameButton:SetScript("OnEnter", function(self)
@@ -500,10 +502,10 @@ function UI.CreateMaterialsTab(parent)
         Shop.SetPrice(row.index, copper)
       end
     end)
-    row.price:SetPoint("LEFT", 296, 0)
+    row.price:SetPoint("LEFT", 288, 0)
 
     row.qty = MoneyBox(row, 50)
-    row.qty:SetPoint("LEFT", 452, 0)
+    row.qty:SetPoint("LEFT", 460, 0)
     row.qty:SetNumeric(true)
     row.qty:SetScript("OnEditFocusLost", function(self)
       if row.index then

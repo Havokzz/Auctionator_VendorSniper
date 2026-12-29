@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: Mat Sniper's silver and copper boxes could cut off a digit of your max price with a wider font.
+
 ## 2.15.1
 
 - Fixed: crafts are valued by disenchanting on every character again. Only Bind on Pickup crafts need Enchanting.
