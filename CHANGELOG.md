@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Gear tab: Upgrades only also lists upgrades for your off specs in Forever Leveling BiS, marked with the spec's icon.
+- Fixed: the profession window's profits no longer cover TrainerSpells' text. They now sit beside it.
+- Fixed: recipe names in the profession window could stay cut short after a price change or with profits turned off.
+
+Thanks to pendan for the off spec idea, and to kprovine for finding both bugs!
+
 ## 2.15.2
 
 - Fixed: Mat Sniper's silver and copper boxes could cut off a digit of your max price with a wider font.

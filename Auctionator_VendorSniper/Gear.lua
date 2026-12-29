@@ -67,8 +67,9 @@ end
 -- of what's installed:
 --   1. Forever Leveling BiS (by Timearc), through its public API ForeverLevelingBiS_API, which any add-on may
 --      call (its terms; nothing of it is copied here): the item's gain over the worn gear in its score
---      points, for the main spec picked in it (/bis). Gear wearable only at a higher level gets its "later"
---      gain. An upgrade gains at least its UPGRADE_GAIN, as its own green bag arrow.
+--      points, for the main spec picked in it (/bis), then for each off spec set up in it (its API's version 4),
+--      which it compares with the best of what's worn and carried unless told otherwise. Gear wearable only at a
+--      higher level gets its "later" gain. An upgrade gains at least its UPGRADE_GAIN, as its own green bag arrow.
 --   2. Polestar: its own verdict (Polestar.Gear.CompareToEquipped, which its header documents: the item's
 --      stats under its weights for your class and spec, against the worn piece), and its gain.
 --   3. Neither: a higher item level than the worn piece (the weaker of two rings or trinkets, the main hand
@@ -140,34 +141,97 @@ local function VersionLink(itemID, suffix, info)
   return link or info.link
 end
 
-local function ByFLB(api, link, usableNow)
-  ListenToFLB(api)
-  local ok, gain, loading = pcall(api.GetGain, link)
-  if not ok then
-    return "skip"
-  end
-  if loading == true then
-    return "pending"
-  end
-  local later = false
-  if gain == nil then
-    -- not wearable now: its gain for when it can be (a level to reach)
-    local okLater, laterGain, laterLoading = pcall(api.GetGain, link, nil, { later = true })
-    if okLater and laterLoading == true then
-      return "pending"
+-- The off specs set up in Forever Leveling BiS: { line = its number in the API, label = icon and name, icon }.
+-- Read again for every list (Gear.Rebuild), as the numbers change when the player edits them.
+local offSpecs
+local function OffSpecs(api)
+  if not offSpecs then
+    offSpecs = {}
+    if (tonumber(api.version) or 1) >= 4 and type(api.GetSpecLines) == "function" then
+      local ok, lines = pcall(api.GetSpecLines)
+      for i = 2, ok and type(lines) == "table" and #lines or 0 do
+        offSpecs[#offSpecs + 1] = { line = i, label = lines[i].label or lines[i].spec, icon = lines[i].icon }
+      end
     end
-    gain, later = okLater and laterGain or nil, true
   end
-  if type(gain) ~= "number" then
-    -- no gain at all: not wearable for this spec, or armor its Armor type setting leaves out. Gear with a skill
-    -- to learn first (Gear tab's "(learn)") gets no verdict either way.
-    if usableNow then
-      return false, "not for your spec in Forever Leveling BiS"
-    end
+  return offSpecs
+end
+
+-- For the Upgrades only tooltip: each off spec's label and how many items on the list are upgrades for it alone.
+-- Nil without Forever Leveling BiS.
+function Gear.OffSpecCounts()
+  local api = FLB()
+  if not api then
     return nil
   end
+  local counts = {}
+  for i, spec in ipairs(OffSpecs(api)) do
+    counts[i] = { label = spec.label, count = 0 }
+    for _, deal in ipairs(VS.gear) do
+      if deal.upgrade and deal.offSpec and deal.offSpec.line == spec.line then
+        counts[i].count = counts[i].count + 1
+      end
+    end
+  end
+  return counts
+end
+
+-- What an item gains a spec (line: an off spec's number, nil = the main spec) -> the gain in points and whether
+-- that's for later, once this character can wear it; nil when the spec can't use it; or "pending" / "skip".
+local function GainFor(api, link, line)
+  local ok, gain, loading = pcall(api.GetGain, link, line)
+  if not ok then
+    return "skip"
+  elseif loading == true then
+    return "pending"
+  elseif gain ~= nil then
+    return tonumber(gain), false
+  end
+  -- not wearable now: its gain for when it can be (a level to reach)
+  ok, gain, loading = pcall(api.GetGain, link, line, { later = true })
+  if ok and loading == true then
+    return "pending"
+  end
+  return ok and tonumber(gain) or nil, true
+end
+
+local function GainText(gain, later)
+  return ("%+.1f points%s"):format(gain, later and ", once you can wear it" or "")
+end
+
+-- The main spec decides first; an off spec is only asked when it's no upgrade for that. Third result: the off
+-- spec (OffSpecs) it's an upgrade for, nil for the main spec.
+local function ByFLB(api, link, usableNow)
+  ListenToFLB(api)
   local least = tonumber(api.UPGRADE_GAIN) or 0
-  return gain > 0 and gain >= least, ("%+.1f points%s"):format(gain, later and ", once you can wear it" or "")
+  local function IsUpgrade(gain)
+    return type(gain) == "number" and gain > 0 and gain >= least
+  end
+  local gain, later = GainFor(api, link)
+  if gain == "skip" or gain == "pending" then
+    return gain
+  elseif IsUpgrade(gain) then
+    return true, GainText(gain, later)
+  end
+  local waiting = false
+  for _, spec in ipairs(OffSpecs(api)) do
+    local offGain, offLater = GainFor(api, link, spec.line)
+    if IsUpgrade(offGain) then
+      return true, GainText(offGain, offLater), spec
+    end
+    waiting = waiting or offGain == "pending"
+  end
+  if waiting then
+    return "pending"
+  elseif gain then
+    return false, GainText(gain, later)
+  end
+  -- no gain at all: not wearable for this spec, or armor its Armor type setting leaves out. Gear with a skill
+  -- to learn first (Gear tab's "(learn)") gets no verdict either way.
+  if usableNow then
+    return false, "not for your spec in Forever Leveling BiS"
+  end
+  return nil
 end
 
 local function ByPolestar(polestar, link)
@@ -208,7 +272,8 @@ end
 
 -- Is it better than what's worn? -> true/false, "pending" while the answer waits on item data (a scan loads
 -- thousands: with Upgrades only on, such gear stays hidden until it's answered, rather than showing for a
--- moment), or nil when there's no verdict (gear with a skill to learn first); and the gain as text.
+-- moment), or nil when there's no verdict (gear with a skill to learn first); the gain as text; and the off spec
+-- it's for (ByFLB), nil when it's for the main one.
 -- usableNow: this character can wear it once it reaches its level (no skill
 -- to learn first).
 local function UpgradeNow(itemID, suffix, info, usableNow)
@@ -218,9 +283,9 @@ local function UpgradeNow(itemID, suffix, info, usableNow)
     if not link then
       return "pending"
     end
-    local verdict, text = ByFLB(api, link, usableNow)
+    local verdict, text, offSpec = ByFLB(api, link, usableNow)
     if verdict ~= "skip" then
-      return verdict, text
+      return verdict, text, offSpec
     end
   end
   local polestar = Polestar()
@@ -239,20 +304,20 @@ end
 -- The last real answer per item (or version). Loading thousands of items at the end of a scan pushes gear out
 -- of the client's item cache, so a fresh answer is "pending" again for a moment: the last one stands in until
 -- it comes, rather than every row vanishing at once. Forgotten when the worn gear changes.
-local verdicts = {} -- key -> { upgrade, text }
+local verdicts = {} -- key -> { upgrade, text, off spec }
 
 function Gear.Upgrade(itemID, suffix, info, usableNow)
   local key = suffix and (itemID .. ":" .. suffix) or itemID
-  local upgrade, text = UpgradeNow(itemID, suffix, info, usableNow)
+  local upgrade, text, offSpec = UpgradeNow(itemID, suffix, info, usableNow)
   if upgrade == "pending" then
     local last = verdicts[key]
     if last then
-      return last[1], last[2]
+      return last[1], last[2], last[3]
     end
     return "pending"
   end
-  verdicts[key] = { upgrade, text }
-  return upgrade, text
+  verdicts[key] = { upgrade, text, offSpec }
+  return upgrade, text, offSpec
 end
 
 function Gear.ForgetVerdicts()
@@ -585,6 +650,7 @@ end
 
 -- replaced = the buy flow should start over from the top of the list.
 function Gear.Rebuild(replaced)
+  offSpecs = nil
   local scan = VS.Scan.Current()
   local list = {}
   local from, to = Gear.LevelRange()
@@ -631,7 +697,7 @@ function Gear.Rebuild(replaced)
           return
         end
       end
-      local upgrade, upgradeText = Gear.Upgrade(itemID, suffix, info, usable)
+      local upgrade, upgradeText, offSpec = Gear.Upgrade(itemID, suffix, info, usable)
       if upgradesOnly and (upgrade == false or upgrade == "pending") then
         return
       end
@@ -640,7 +706,7 @@ function Gear.Rebuild(replaced)
       end
       local deal = deals[key] or { itemID = itemID, key = key }
       keep[key] = deal
-      deal.upgrade, deal.upgradeText = upgrade, upgradeText
+      deal.upgrade, deal.upgradeText, deal.offSpec = upgrade, upgradeText, offSpec
       if deal.price ~= price then
         deal.buyUnits, deal.totalProfit = nil, nil
       end
@@ -686,9 +752,9 @@ function Gear.Rebuild(replaced)
       usable, learn, early = Usable(info.classID, info.subclassID, info.equipLoc, info.reqLevel)
     end
     local place = byItem[itemID]
-    local upgrade, upgradeText
+    local upgrade, upgradeText, offSpec
     if info then
-      upgrade, upgradeText = Gear.Upgrade(itemID, nil, info, usable)
+      upgrade, upgradeText, offSpec = Gear.Upgrade(itemID, nil, info, usable)
     end
     if info then
       stats.inRange = stats.inRange + 1
@@ -715,6 +781,7 @@ function Gear.Rebuild(replaced)
       local item = scan and scan.items[itemID]
       local deal = CraftDeal(itemID, info, craft, maxPay, usable, item and item.onSale)
       deal.upgrade, deal.upgradeText, deal.learn = upgrade ~= "pending" and upgrade or nil, upgradeText, learn
+      deal.offSpec = offSpec
       keepCrafts[itemID] = deal
       if place then
         list[place] = deal -- cheaper to craft than to buy

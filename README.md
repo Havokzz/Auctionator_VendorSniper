@@ -36,7 +36,7 @@ Finds leveling gear on the auction house for about what a vendor pays for it, so
 ![The Gear tab: leveling gear at or near vendor price, sorted by required level](https://cdn.jsdelivr.net/gh/Havokzz/Auctionator_VendorSniper@v2.14.1/media/screenshots/gear-tab.png)
 
 - Uses the same scan as Vendor Deals. Set the **required level** range (auto is your level -5 to +5; type a range like 20-30 for an alt) and how much above vendor price you'll **pay up to** (for example vendor price + 10%). The **Vs vendor** column shows what wearing a piece really costs you.
-- **Upgrades only**: just gear better than what you're wearing. With [Forever Leveling BiS](https://www.curseforge.com/wow/addons/forever-leveling-bis) installed (pick your spec with /bis), its scores for your spec decide; without it, Polestar's or the item level.
+- **Upgrades only**: just gear better than what you're wearing. With [Forever Leveling BiS](https://www.curseforge.com/wow/addons/forever-leveling-bis) installed (pick your main spec and off specs with /bis), its scores for your specs decide, and gear that's only an upgrade for an off spec shows that spec's icon; without it, Polestar's or the item level.
 - **Suffix**: each "of the ..." version is listed on its own, with its stats in the tooltip. Pick the suffixes your class wants, like of the Eagle. Gear with fixed stats always shows.
 - **Usable only** hides gear your class can never wear. Gear you can learn to use now or within 5 levels (a weapon skill, or mail or plate at 40) stays, marked (learn), and its tooltip says where to learn it.
 - **Crafts**: gear you or your alts can craft for no more than that is listed too, marked (c). Click it to search the materials.

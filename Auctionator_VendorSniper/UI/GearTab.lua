@@ -93,7 +93,10 @@ local function ShowRowTooltip(row)
         craft.crafter, craft.profession), 0.7, 0.7, 0.7, true)
     end
   end
-  if deal.upgrade then
+  if deal.upgrade and deal.offSpec then
+    GameTooltip:AddLine(("Upgrade for your off spec %s: %s (%s)"):format(deal.offSpec.label, deal.upgradeText,
+      Gear.UpgradeSource()), 0.25, 1, 0.25, true)
+  elseif deal.upgrade then
     GameTooltip:AddLine(("Upgrade over what you wear: %s (%s)"):format(deal.upgradeText or "yes",
       Gear.UpgradeSource()), 0.25, 1, 0.25, true)
   elseif deal.upgrade == false then
@@ -168,11 +171,14 @@ local function InitRow(row, deal)
   end
   row.deal = deal
   row.icon:SetTexture(deal.icon)
+  -- an upgrade for an off spec only: that spec's icon before the name
+  local offSpec = deal.upgrade and deal.offSpec
+  local mark = offSpec and (offSpec.icon and ("|T%s:14|t "):format(offSpec.icon) or (GREY .. "(off spec)|r ")) or ""
   if deal.keyName and deal.via ~= "craft" then
     local color = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[deal.quality or 1]
-    row.name:SetText((color and color.hex or "") .. deal.keyName .. "|r")
+    row.name:SetText(mark .. (color and color.hex or "") .. deal.keyName .. "|r")
   else
-    row.name:SetText(deal.link or deal.name)
+    row.name:SetText(mark .. (deal.link or deal.name))
   end
   local level = UnitLevel("player") or 1
   -- a level you haven't reached yet in yellow: for later, or for an alt
@@ -515,8 +521,19 @@ function UI.CreateGearTab(parent)
     GameTooltip:AddLine("Upgrades only")
     local source = Gear.UpgradeSource()
     if source == "Forever Leveling BiS" then
-      GameTooltip:AddLine("Only gear Forever Leveling BiS rates better than what you wear, for the spec picked in"
-        .. " it (/bis). Hover a row for the gain.", 1, 1, 1, true)
+      GameTooltip:AddLine("Only gear Forever Leveling BiS rates better than what you have, for the main spec or an"
+        .. " off spec picked in it (/bis). Hover a row for the gain.", 1, 1, 1, true)
+      local offSpecs = Gear.OffSpecCounts() or {}
+      if #offSpecs == 0 then
+        GameTooltip:AddLine("This character has no off specs in Forever Leveling BiS. Add one there under Settings,"
+          .. " Specs to see its upgrades here too.", 1, 0.82, 0, true)
+      else
+        GameTooltip:AddLine("A spec's icon before the name: it's an upgrade for that off spec, not your main spec.",
+          1, 1, 1, true)
+        for _, spec in ipairs(offSpecs) do
+          GameTooltip:AddDoubleLine(spec.label, ("%d on the list"):format(spec.count), 1, 1, 1, 1, 0.82, 0)
+        end
+      end
     elseif source == "Polestar" then
       GameTooltip:AddLine("Only gear Polestar rates better than what you wear. Hover a row for the gain. For"
         .. " upgrades scored for your spec, install Forever Leveling BiS.", 1, 1, 1, true)
