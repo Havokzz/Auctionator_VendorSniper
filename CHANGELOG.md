@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.15.2
 
 - Fixed: Mat Sniper's silver and copper boxes could cut off a digit of your max price with a wider font.
 
