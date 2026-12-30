@@ -4,6 +4,7 @@
 
 - Gear tab: Upgrades only also lists upgrades for your off specs in Forever Leveling BiS, marked with the spec's icon.
 - "Of the ..." gear shows its stats right away in the Gear and Vendor Deals tooltips, without selecting it first.
+- Vendor Deals: item names have more than twice the room. Prices from 10g up leave out the copper.
 - Fixed: Upgrades only could miss "of the ..." gear, because its suffix stats weren't counted.
 - Fixed: the profession window's profits no longer cover TrainerSpells' text. They now sit beside it.
 - Fixed: recipe names in the profession window could stay cut short after a price change or with profits turned off.

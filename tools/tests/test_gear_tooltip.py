@@ -174,5 +174,9 @@ c.check(L("Hover(KNIGHTROW)") == "SetHyperlink " + made and not L("Selecting()")
 REAL = "|Hitem:9886::::::::60:1486:::1:12755::::::|h[A listing]|h"
 X(f"LINKS['9886:14334'] = '{REAL}'; Fire('ITEM_SEARCH_RESULTS_UPDATED', KNIGHT.itemKey)")
 c.check(L("Hover(KNIGHTROW)") == "SetHyperlink " + REAL, "a listing seen in a search: that listing's own link")
+# money in the list's columns
+X("VS.FormatMoney = function(copper) return copper end")
+c.check([L(f"VS.UI.ListMoney({n})") for n in (99999, 100000, 123449, 123450)] == [99999, 100000, 123400, 123500],
+        "list prices: exact under 10g, then to the nearest silver")
 c.check(L("#ERRORS") == 0, f"no errors ({L('ERRORS[1]')})")
 c.done()

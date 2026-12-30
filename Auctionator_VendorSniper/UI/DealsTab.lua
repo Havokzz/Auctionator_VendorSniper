@@ -7,16 +7,17 @@ local Scan, Buy = VS.Scan, VS.Buy
 
 local ROW_HEIGHT = 20
 
--- Columns, anchored from the right edge: { key, header, width, rightOffset }
+-- Columns, anchored from the right edge: { key, header, width, rightOffset }. Each has room for 9g 99s 99c or
+-- 999g 99s (UI.ListMoney) and its "DE" or amount in a wide font, and no more: the rest goes to the item's name.
 local COLUMNS = {
-  { key = "totalProfit", header = "Total profit", width = 140, right = -8 },
-  { key = "profit", header = "Profit per item", width = 110, right = -156 },
-  { key = "risk", header = "Risk", width = 44, right = -274 },
-  { key = "value", header = "Worth", width = 110, right = -326 },
-  { key = "price", header = "Cheapest", width = 110, right = -444 },
-  { key = "onSale", header = "On sale", width = 60, right = -562 },
+  { key = "totalProfit", header = "Total profit", width = 102, right = -8 },
+  { key = "profit", header = "Profit per item", width = 78, right = -122 },
+  { key = "risk", header = "Risk", width = 42, right = -212 },
+  { key = "value", header = "Worth", width = 90, right = -266 },
+  { key = "price", header = "Cheapest", width = 74, right = -368 },
+  { key = "onSale", header = "On sale", width = 48, right = -454 },
 }
-local NAME_RIGHT = -630
+local NAME_RIGHT = -514
 
 -- The orders the "Sort" dropdown offers (keys of Scan.SORTS). The buy flow works down the list in this order.
 local SORTS = {
@@ -168,13 +169,13 @@ local function InitRow(row, deal)
   row.icon:SetTexture(deal.icon)
   row.name:SetText(deal.link or deal.name)
   row.onSale:SetText(deal.onSale)
-  row.price:SetText(VS.FormatMoney(deal.price))
-  row.value:SetText(VS.FormatMoney(deal.value) .. (deal.via == "disenchant" and " |cffa335eeDE|r" or ""))
-  row.profit:SetText("|cff40ff40" .. VS.FormatMoney(deal.profit) .. "|r")
+  row.price:SetText(UI.ListMoney(deal.price))
+  row.value:SetText(UI.ListMoney(deal.value) .. (deal.via == "disenchant" and " |cffa335eeDE|r" or ""))
+  row.profit:SetText("|cff40ff40" .. UI.ListMoney(deal.profit) .. "|r")
   row.risk:SetText(deal.risk and RiskText(deal.risk) or (GREY .. "-|r"))
   -- known once the item has been checked: what one click buys
   if deal.totalProfit then
-    row.totalProfit:SetText(("|cff40ff40%s|r |cff808080(%d)|r"):format(VS.FormatMoney(deal.totalProfit),
+    row.totalProfit:SetText(("|cff40ff40%s|r |cff808080(%d)|r"):format(UI.ListMoney(deal.totalProfit),
       deal.buyUnits or 0))
   else
     row.totalProfit:SetText("|cff808080?|r")

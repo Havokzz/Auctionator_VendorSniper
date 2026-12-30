@@ -301,6 +301,16 @@ function UI.TimeAgo(seconds)
   return ("%dd ago"):format(math.floor(seconds / 86400))
 end
 
+-- Money for a list's narrow column: from 10g up without the copper, rounded to the nearest silver.
+local NO_COPPER_FROM = 10 * 10000
+
+function UI.ListMoney(copper)
+  if math.abs(copper) >= NO_COPPER_FROM then
+    copper = math.floor(copper / 100 + 0.5) * 100
+  end
+  return VS.FormatMoney(copper)
+end
+
 -- Item tooltips in the lists ----------------------------------------------------------------------
 
 local SELECT_FOR_STATS = "Select this item to load its stats."
