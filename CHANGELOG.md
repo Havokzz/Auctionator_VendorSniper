@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.16.0
 
 - Gear tab: Upgrades only also lists upgrades for your off specs in Forever Leveling BiS, marked with the spec's icon.
 - "Of the ..." gear shows its stats right away in the Gear and Vendor Deals tooltips, without selecting it first.
@@ -9,7 +9,7 @@
 - Fixed: the profession window's profits no longer cover TrainerSpells' text. They now sit beside it.
 - Fixed: recipe names in the profession window could stay cut short after a price change or with profits turned off.
 
-Thanks to pendan for the off spec idea, and to kprovine for finding both bugs!
+Thanks to pendan for the off spec idea, and to kprovine for finding the two profession window bugs!
 
 ## 2.15.2
 
