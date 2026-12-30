@@ -1,5 +1,6 @@
-"""Loads the whole add-on and checks the Gear tab's random-suffix versions ("of the Eagle"). Their stats come only
-from their listings' links, so after a list build Gear.lua searches for the versions it shows in the background,
+"""Loads the whole add-on and checks the tooltips of random-suffix versions ("of the Eagle"). One in our table
+(GearSuffixes.lua) shows its stats at once, in the Gear tab and in Vendor Deals, and is never searched for. The rest
+is for gear the table doesn't have (item 9999 here): its stats come only from its listings' links, so after a list build Gear.lua searches for the versions it shows in the background,
 one at a time, while nothing else is searching, and keeps each link; a row's tooltip then shows that link (its
 stats) straight away. Pointing at a version not fetched yet shows the auction group's tooltip saying to select it,
 and searches for nothing; selecting it (the Buy button's search, which runs even during a scan) brings its link,
@@ -158,5 +159,20 @@ c.check(L(f"Hover(DealRow(0, '{base}'))") == "SetHyperlink " + base and not L("S
 c.check(L("Hover(DealRow(nil, nil))") == "SetItemByID 9999", "no link: the item by ID")
 X("Leave(OWL); TT.shown = nil; Version(1070, 'of the Falcon'); DealRow(1070); Results(1070)")
 c.check(L("TT.shown") is None, "nobody points at the row: no tooltip pops up")
+# versions our table has: Huntsman's Bands (9886) of the Knight (14334, its bonus 12755)
+X("""
+function Known(deal) deal.itemID, deal.key = 9886, "9886:14334"
+  deal.itemKey = { itemID = 9886, itemLevel = 50, itemSuffix = 14334 } return deal end
+KNIGHT = Known(Version(14334, "of the Knight"))
+N = #SEARCHES; VS.Gear.QueueVersions({ KNIGHT }); RunDue(10); Hover(Row(KNIGHT))""")
+made = "item:9886::::::::::::1:12755"
+c.check(L("TT.shown") == "SetHyperlink " + made and not L("Selecting()"),
+        "a version our table has: its stats at once, even before the game has loaded the item")
+c.check(len(L("SEARCHES")) == L("N"), "and it's never searched for")
+X(f"KNIGHTROW = DealRow(14334, '{base}'); Known(KNIGHTROW.deal)")
+c.check(L("Hover(KNIGHTROW)") == "SetHyperlink " + made and not L("Selecting()"), "the same in Vendor Deals")
+REAL = "|Hitem:9886::::::::60:1486:::1:12755::::::|h[A listing]|h"
+X(f"LINKS['9886:14334'] = '{REAL}'; Fire('ITEM_SEARCH_RESULTS_UPDATED', KNIGHT.itemKey)")
+c.check(L("Hover(KNIGHTROW)") == "SetHyperlink " + REAL, "a listing seen in a search: that listing's own link")
 c.check(L("#ERRORS") == 0, f"no errors ({L('ERRORS[1]')})")
 c.done()

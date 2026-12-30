@@ -130,18 +130,15 @@ local function ListenToFLB(api)
   end
 end
 
--- An item's link, for a random-suffix version that version's, with its stats: a listing's own link when there is
--- one, else one made with the suffix's bonus. A suffix our table doesn't have gets the plain item's stats. Nil
--- while the game hasn't loaded it: the plain item's link would have none of the version's stats.
+-- An item's link, for a random-suffix version that version's, with its stats (Gear.VersionLinkFor). A suffix our
+-- table doesn't have gets the plain item's stats. Nil while the game hasn't loaded it: the plain item's link would
+-- have none of the version's stats.
 local function VersionLink(itemID, suffix, info)
   if suffix then
-    local real = Gear.VersionLinkFor({ itemID = itemID, itemSuffix = suffix })
-    if real then
-      return real
+    local link, known = Gear.VersionLinkFor({ itemID = itemID, itemSuffix = suffix })
+    if not link and not known then
+      _, link = GetItemInfo(("item:%d::::::%d"):format(itemID, suffix))
     end
-    local bonus = VS.GearSuffixes.Bonus(itemID, suffix)
-    local _, link = GetItemInfo(bonus and ("item:%d::::::::::::1:%d"):format(itemID, bonus)
-      or ("item:%d::::::%d"):format(itemID, suffix))
     return link
   end
   local _, link = GetItemInfo(itemID)
@@ -930,12 +927,13 @@ function Gear.SetWatching(on)
 end
 
 -- Random-suffix versions' stats ("of the Eagle") -------------------------------------------------------------
--- A version's stats are in extra data in its item link, which only its listings carry: the scan's item key
--- (item ID, level, suffix number) gives its name but not that data, so the auction group's tooltip says
--- "Items in this group may vary in stats and appearance". So after each list build, the versions it shows are
--- searched for in the background, one at a time while the Gear tab is open and nothing else is searching (a
--- scan, sniping, a buy), and each one's first listing's link is kept for the session; so is one from any other
--- search for a version (selecting a row searches for it, even during a scan). Pointing at a row searches for
+-- A version's stats are in extra data in its item link. The scan's item key (item ID, level, suffix number) only
+-- gives its name, so the auction group's tooltip says "Items in this group may vary in stats and appearance". Our
+-- table has that data (GearSuffixes.lua), so its link can be made without asking the server.
+-- The rest is for gear the table doesn't have, such as a new patch's: after each list build, those versions are
+-- searched for in the background, one at a time while the Gear tab is open and nothing else is searching (a scan,
+-- sniping, a buy), and each one's first listing's link is kept for the session; so is one from any other search
+-- for a version (selecting a row searches for it, even during a scan). Pointing at such a row searches for
 -- nothing: its tooltip says to select it. GEAR_VERSION_LINK ("itemID:suffix") fires when a link arrives.
 local QUEUE_MAX = 60   -- versions queued per list build, from the top of the list
 local TRIES = 2        -- searches per version before giving up on it (until /reload)
@@ -945,9 +943,21 @@ local fetchQueue, queued, tried = {}, {}, {}
 local fetching -- the version being searched for: { key, itemKey }
 local retryPending = false
 
--- itemKey: the version's auction house item key. Vendor Deals uses it too (its deals are keyed by item alone).
+-- A version's link, with its stats: a listing's own when one was seen, else one made from our table. itemKey: its
+-- auction house item key. Nil while the game hasn't loaded the item, then with its item string as the second
+-- result (enough for a tooltip); nil alone when the table doesn't have it. Vendor Deals uses it too.
 function Gear.VersionLinkFor(itemKey)
-  return versionLinks[itemKey.itemID .. ":" .. (itemKey.itemSuffix or 0)]
+  local suffix = itemKey.itemSuffix or 0
+  local real = versionLinks[itemKey.itemID .. ":" .. suffix]
+  if real then
+    return real, real
+  end
+  local bonus = VS.GearSuffixes.Bonus(itemKey.itemID, suffix)
+  if bonus then
+    local item = ("item:%d::::::::::::1:%d"):format(itemKey.itemID, bonus)
+    local _, link = GetItemInfo(item)
+    return link, item
+  end
 end
 
 -- True while a version is being searched for (Prices.lua leaves these searches out of its price refresh).
@@ -969,7 +979,7 @@ end
 local function Queue(deal, first)
   local key = deal.key
   if not deal.suffix or not deal.itemKey or deal.via == "craft" or versionLinks[key]
-    or (tried[key] or 0) >= TRIES then
+    or VS.GearSuffixes.Bonus(deal.itemKey.itemID, deal.suffix) or (tried[key] or 0) >= TRIES then
     return false
   end
   if queued[key] then

@@ -305,8 +305,9 @@ end
 
 local SELECT_FOR_STATS = "Select this item to load its stats."
 
--- Until a version's stats are in, the auction group's tooltip says "Items in this group may vary in stats and
--- appearance...": that line, near the top, says how to load them instead (else the note goes at the end).
+-- For a version whose stats we don't know (Gear.VersionLinkFor), the auction group's tooltip says "Items in this
+-- group may vary in stats and appearance...": that line, near the top, says how to load them instead (else the
+-- note goes at the end).
 -- Selecting the row searches for that version (the Buy button's search), which brings them.
 local function ShowSelectForStats()
   for i = 1, GameTooltip:NumLines() do
@@ -321,14 +322,15 @@ local function ShowSelectForStats()
   GameTooltip:AddLine(SELECT_FOR_STATS, 0.4, 0.8, 1, true)
 end
 
--- Fills GameTooltip with a deal's item. A random-suffix version ("of the Eagle"): its own link from its listings,
--- with its stats (Gear.lua keeps them from every search for a version: selecting a row, or the Gear tab's
--- background fetch). Until then, the auction group's tooltip, saying to select it.
+-- Fills GameTooltip with a deal's item. A random-suffix version ("of the Eagle"): its own link, with its stats
+-- (Gear.VersionLinkFor). For one our table doesn't have, until a search brings its link: the auction group's
+-- tooltip, saying to select it.
 function UI.SetDealTooltip(deal)
   local key = deal.itemKey
   local suffix = key and key.itemSuffix or 0
   if suffix ~= 0 then
-    local link = VS.Gear.VersionLinkFor(key)
+    local link, item = VS.Gear.VersionLinkFor(key)
+    link = link or item
     if link and pcall(GameTooltip.SetHyperlink, GameTooltip, link) then
       return
     end
