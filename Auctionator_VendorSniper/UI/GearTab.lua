@@ -769,7 +769,7 @@ function UI.CreateGearTab(parent)
 
   local function RefreshSession()
     local session = VS.session
-    sessionText:SetText(("Session: %d bought, spent %s"):format(session.purchases, Money(session.spent)))
+    sessionText:SetText(("Session: %d bought\nSpent: %s"):format(session.purchases, Money(session.spent)))
   end
 
   function Refresh()

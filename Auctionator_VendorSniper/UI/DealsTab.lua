@@ -265,11 +265,11 @@ local function BuyButtonState()
   return "", false
 end
 
--- Two lines, so large amounts fit beside the buttons.
+-- A line each, so large amounts fit beside the buttons.
 local function SessionText()
   local session = VS.session
   local profit = session.vendorValue - session.spent
-  return ("Session: %d bought, spent %s\nProfit: %s%s|r"):format(session.purchases, VS.FormatMoney(session.spent),
+  return ("Session: %d bought\nSpent: %s\nProfit: %s%s|r"):format(session.purchases, VS.FormatMoney(session.spent),
     profit < 0 and RED or GREEN, VS.FormatMoney(profit))
 end
 
@@ -623,10 +623,10 @@ function UI.CreateDealsTab(parent)
   end)
   autoButton:SetScript("OnLeave", GameTooltip_Hide)
 
-  -- as tall as the buttons, beside them: room for two lines (see SessionText)
+  -- beside the buttons, a little taller: room for three lines (see SessionText)
   local sessionText = UI.Text(panel, "GameFontHighlightSmall", "RIGHT")
-  sessionText:SetPoint("TOPLEFT", autoButton, "TOPRIGHT", 12, 0)
-  sessionText:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -8, 10)
+  sessionText:SetPoint("TOPLEFT", autoButton, "TOPRIGHT", 12, 5)
+  sessionText:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -8, 5)
   sessionText:SetJustifyV("MIDDLE")
   sessionText:SetWordWrap(true)
 
