@@ -10,7 +10,7 @@ An unofficial companion add-on for [Auctionator](https://www.curseforge.com/wow/
 
 **Highly customisable:** most features can be turned on or off in the options, so you only get the parts you want.
 
-The add-on adds one **Profiteer** tab to the auction house, with **Vendor Deals**, **Gear**, **Crafting**, **Mat Sniper**, **Merchant's Favor**, **Writs** and **Darkmoon** as tabs inside it.
+The add-on adds one **Profiteer** tab to the auction house, with **Vendor Deals**, **Gear**, **Crafting**, **Mat Sniper**, **Writs & Favor** and **Darkmoon** as tabs inside it.
 
 ![The Mat Sniper tab: a shopping list of materials with a max price each, one ticked for sniping](https://cdn.jsdelivr.net/gh/Havokzz/Auctionator_VendorSniper@v2.14.1/media/screenshots/mat-sniper.png)
 
@@ -62,6 +62,8 @@ Lists your recipes by profit, or by any column you click: material cost (from th
 - **Update prices** searches every product and material again.
 - **Click a recipe** to open it: a line for each material with how many your crafts need, how many you have in your bags and bank, how many to buy and what they cost. Set how many you want to craft with the **Crafts** box.
 - **Buy missing** buys what you're short of, one material at a time (a click to buy, a click to confirm the quoted price), never more than 20% over Auctionator's price. Untick a material to leave it out; vendor materials are left for a vendor. **Search** opens the recipe and its materials in Auctionator's Shopping tab.
+- **Search** finds a craft by its name or its recipe's name, so "transmute" lists all your transmutes.
+- A recipe **on cooldown**, like Mooncloth or a transmute, has a clock before its name, and **In bags** shows how long until you can craft it again. You can still buy its materials.
 - **Skill-up colours**: the **Prof.** column is orange, yellow, green or grey, as in the profession window. Click its header to put the recipes that still give skill points first.
 - Click a **column header** to sort by it, and again to reverse. **By profession** lists each profession under its own heading; click a heading to fold it up.
 - **Sells for** is the best of the auction house (AH), a vendor and disenchanting (DE). For Bind on Pickup items, disenchanting only counts on a character with Enchanting.
@@ -87,7 +89,7 @@ A shopping list for crafting materials that get listed far below their usual pri
 
 ## Merchant's Favor
 
-Ranks every Waylaid Crate by what a point of Merchant's Favor costs, so you know which crates to buy and fill.
+In the **Writs & Favor** tab. Ranks every Waylaid Crate by what a point of Merchant's Favor costs, so you know which crates to buy and fill.
 
 ![The Merchant's Favor tab: Waylaid Crates with their cheapest fill, ranked by gold per Favor](https://cdn.jsdelivr.net/gh/Havokzz/Auctionator_VendorSniper@v2.14.1/media/screenshots/merchants-favor.png)
 
@@ -98,7 +100,7 @@ Ranks every Waylaid Crate by what a point of Merchant's Favor costs, so you know
 
 ## Craftsman's Writs
 
-The **Writs** tab ranks Craftsman's Writ orders by what a point of supply faction reputation costs, counting the coin from the Coin Pouch.
+Also in the **Writs & Favor** tab. Ranks Craftsman's Writ orders by what a point of supply faction reputation costs, counting the coin from the Coin Pouch.
 
 ![The Writs tab: writ orders with their zone, reputation and gold per reputation](https://cdn.jsdelivr.net/gh/Havokzz/Auctionator_VendorSniper@v2.14.1/media/screenshots/craftsman-writs.png)
 

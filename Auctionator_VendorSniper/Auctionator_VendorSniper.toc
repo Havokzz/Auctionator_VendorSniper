@@ -30,6 +30,7 @@ Shop.lua
 CraftBuy.lua
 MerchantBuy.lua
 Recipes.lua
+Cooldowns.lua
 Crafting.lua
 Listings.lua
 Favor.lua

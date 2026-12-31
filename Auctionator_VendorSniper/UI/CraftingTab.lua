@@ -43,6 +43,9 @@ local SHORT_PROFESSION = {
 local GREY = "|cff808080"
 local GREEN, RED = "|cff40ff40", "|cffff5050"
 local GOLD = "|cffffd100"
+local ORANGE = "|cffff8040"
+local CLOCK_ICON = "Interface\\Icons\\INV_Misc_PocketWatch_01"
+local CLOCK = ("|T%s:12|t "):format(CLOCK_ICON) -- before the name of a recipe on cooldown
 
 -- The skill-up colours of the profession window, by the recipe's difficulty, and what they mean.
 local SKILL_UPS = {
@@ -57,11 +60,27 @@ local opened -- recipeID
 local crafts = 1
 local excluded = {} -- itemID -> true
 local collapsed = {} -- profession name -> true: its group is folded up (the By profession box)
+local searched = "" -- the search box's text, in lower case; "" shows every craft
+
+-- Whether every word searched for is in the crafted item's name or the recipe's.
+local function Matches(data)
+  local names = ((data.name or "") .. "\n" .. (data.recipeName or "")):lower()
+  for word in searched:gmatch("%S+") do
+    if not names:find(word, 1, true) then
+      return false
+    end
+  end
+  return true
+end
 
 -- A material line of the opened recipe: { kind = "mat", recipe, itemID, need, have, toBuy, price, source,
 -- vendor }. Vendor materials aren't bought here (buy them from a vendor).
 local function MaterialLines(recipe)
-  local lines = { { kind = "mathead", recipe = recipe } }
+  local lines = {}
+  if recipe.readyAt then
+    lines[1] = { kind = "cooldown", recipe = recipe } -- a warning only: its materials can still be bought
+  end
+  lines[#lines + 1] = { kind = "mathead", recipe = recipe }
   for _, reagent in ipairs(recipe.reagents) do
     local need = reagent.quantity * crafts
     local have = C_Item.GetItemCount(reagent.itemID, true) or 0
@@ -143,6 +162,11 @@ local function ShowRowTooltip(row)
     GameTooltip:SetItemByID(data.output)
   end
   GameTooltip:AddLine(" ")
+  if data.readyAt then
+    GameTooltip:AddLine(("On cooldown: ready in %s."):format(VS.Cooldowns.LeftText(data.readyAt)), 1, 0.5, 0.25)
+    GameTooltip:AddLine(("Your bags have the materials for %d."):format(data.craftable), 1, 1, 1)
+    GameTooltip:AddLine(" ")
+  end
   GameTooltip:AddLine(("Reagents for one craft (%s):"):format(Money(data.cost)), 1, 0.82, 0)
   for _, reagent in ipairs(data.reagents) do
     local name = C_Item.GetItemInfo(reagent.itemID) or ("item " .. reagent.itemID)
@@ -278,6 +302,9 @@ local function BuildRow(row)
     text:SetPoint("RIGHT", row, "RIGHT", column.right, 0)
     row[column.key] = text
   end
+  row.note = UI.Text(row, "GameFontHighlight") -- a line of text across the whole row
+  row.note:SetPoint("LEFT", row.icon, "RIGHT", 6, 0)
+  row.note:SetPoint("RIGHT", row, "RIGHT", -8, 0)
   row:SetScript("OnClick", function(self)
     local data = self.data
     if not data then
@@ -289,6 +316,9 @@ local function BuildRow(row)
         ShowMaterialTooltip(self)
       end
     elseif data.kind == "group" then
+      if searched ~= "" then
+        return -- a search looks in folded professions too
+      end
       collapsed[data.profession] = not collapsed[data.profession] or nil
       if data.holdsOpened then
         VS.CraftBuy.Stop() -- folding it up closes the opened recipe
@@ -332,7 +362,18 @@ local function InitMaterialRow(row, data)
   row.sold:SetText("")
   row.icon:ClearAllPoints()
   row.icon:SetPoint("LEFT", 42, 0)
-  if data.kind == "mathead" then
+  if data.kind == "cooldown" then
+    row.tickBox:Hide()
+    row.tick:Hide()
+    row.icon:Show()
+    row.icon:SetTexture(CLOCK_ICON)
+    for _, key in ipairs({ "name", "craftable", "made", "cost", "revenue", "profit" }) do
+      row[key]:SetText("")
+    end
+    row.note:SetText(("%sOn cooldown: you can't craft this for another %s.|r You can still buy the materials."):format(
+      ORANGE, VS.Cooldowns.LeftText(data.recipe.readyAt)))
+    return
+  elseif data.kind == "mathead" then
     row.tickBox:Hide()
     row.tick:Hide()
     row.icon:Hide()
@@ -392,6 +433,7 @@ local function InitRow(row, data)
     BuildRow(row)
   end
   row.data = data
+  row.note:SetText("")
   row.tooltipKind = nil -- a refresh under the cursor shows the new numbers
   if data.kind == "group" then
     InitGroupRow(row, data)
@@ -413,13 +455,17 @@ local function InitRow(row, data)
     local _, link = C_Item.GetItemInfo(data.output)
     data.link = link
   end
-  row.name:SetText(data.link or data.name or ("item " .. data.output))
+  row.name:SetText((data.readyAt and CLOCK or "") .. (data.link or data.name or ("item " .. data.output)))
   local skillUp = SKILL_UPS[data.difficulty]
   local short = SHORT_PROFESSION[data.profession] or data.profession:sub(1, 4)
   row.profession:SetText((skillUp and skillUp.color or "|cffffffff") .. short .. "|r")
   row.age:SetText(AgeText(data.age))
   row.sold:SetText(SoldText(data))
-  row.craftable:SetText(data.craftable > 0 and data.craftable or (GREY .. "0|r"))
+  if data.readyAt then -- can't be crafted now, whatever the bags hold
+    row.craftable:SetText(ORANGE .. VS.Cooldowns.LeftText(data.readyAt) .. "|r")
+  else
+    row.craftable:SetText(data.craftable > 0 and data.craftable or (GREY .. "0|r"))
+  end
   row.made:SetText(data.made == math.floor(data.made) and data.made or ("%.1f"):format(data.made))
   row.cost:SetText(Money(data.cost) .. (data.unpriced > 0 and (RED .. " +?|r") or ""))
   row.revenue:SetText(data.revenue and ("%s %s"):format(VS.FormatMoney(data.revenue), SOLD_BY[data.via]) or "?")
@@ -433,20 +479,27 @@ end
 
 -- The tab ----------------------------------------------------------------------------------------
 
-local function ProfessionsText()
-  local parts = {}
+-- This character's professions, by name: { name, count = recipes, updated }.
+local function Professions()
+  local list = {}
   for name, profession in pairs(VS.Recipes.GetProfessions()) do
     local count = 0
     for _ in pairs(profession.recipes) do
       count = count + 1
     end
-    parts[#parts + 1] = ("%s: %d recipes (%s)"):format(name, count, UI.TimeAgo(time() - profession.updated))
+    list[#list + 1] = { name = name, count = count, updated = profession.updated }
   end
-  table.sort(parts)
-  if #parts == 0 then
-    return nil
+  table.sort(list, function(a, b) return a.name < b.name end)
+  return list
+end
+
+-- "Alchemy 28  |  Cooking 7", or nil without any.
+local function ProfessionsText()
+  local parts = {}
+  for i, profession in ipairs(Professions()) do
+    parts[i] = ("%s %d"):format(profession.name, profession.count)
   end
-  return table.concat(parts, "   |   ")
+  return #parts > 0 and table.concat(parts, "  |  ") or nil
 end
 
 function UI.CreateCraftingTab(parent)
@@ -477,8 +530,30 @@ function UI.CreateCraftingTab(parent)
     GameTooltip:Hide()
   end)
 
+  -- the search box, then the professions (their tooltip says when each one's recipes were read)
+  local searchBox = CreateFrame("EditBox", nil, panel, "SearchBoxTemplate")
+  searchBox:SetSize(150, 20)
+  searchBox:SetPoint("TOPLEFT", (parent.leftInset or 58) + 6, -6)
+  searchBox:SetAutoFocus(false)
+  if searchBox.Instructions then
+    searchBox.Instructions:SetText("Search crafts")
+  end
   local professionsText = UI.Text(panel, "GameFontNormal")
-  professionsText:SetPoint("TOPLEFT", parent.leftInset or 58, -10) -- right of the Profits/Leveling switch
+  professionsText:SetPoint("LEFT", searchBox, "RIGHT", 14, 0)
+  local professionsHover = CreateFrame("Frame", nil, panel)
+  professionsHover:SetAllPoints(professionsText)
+  professionsHover:EnableMouse(true)
+  professionsHover:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+    GameTooltip:AddLine("Your recipes")
+    for _, profession in ipairs(Professions()) do
+      GameTooltip:AddDoubleLine(("%s: %d"):format(profession.name, profession.count),
+        "read " .. UI.TimeAgo(time() - profession.updated), 1, 1, 1, 0.7, 0.7, 0.7)
+    end
+    GameTooltip:AddLine("Opening a profession's window reads them again.", 0.7, 0.7, 0.7, true)
+    GameTooltip:Show()
+  end)
+  professionsHover:SetScript("OnLeave", GameTooltip_Hide)
 
   local groupLabel = UI.Text(panel, "GameFontHighlightSmall")
   groupLabel:SetPoint("RIGHT", updateButton, "LEFT", -12, 0)
@@ -671,19 +746,22 @@ function UI.CreateCraftingTab(parent)
     local groups, order = {}, {}
     local grouped = VS.GetSetting("craftGroup")
     for _, row in ipairs(rows) do
-      local name = grouped and row.profession or ""
-      if not groups[name] then
-        groups[name] = {}
-        order[#order + 1] = name
+      if Matches(row) then
+        local name = grouped and row.profession or ""
+        if not groups[name] then
+          groups[name] = {}
+          order[#order + 1] = name
+        end
+        table.insert(groups[name], row)
       end
-      table.insert(groups[name], row)
     end
     table.sort(order)
     local lines = {}
     for _, name in ipairs(order) do
       local heading
       if grouped then
-        heading = { kind = "group", profession = name, count = #groups[name], folded = collapsed[name] }
+        heading = { kind = "group", profession = name, count = #groups[name],
+          folded = searched == "" and collapsed[name] or nil }
         lines[#lines + 1] = heading
       end
       if not (heading and heading.folded) then
@@ -714,9 +792,31 @@ function UI.CreateCraftingTab(parent)
     end
     scrollBox:SetDataProvider(CreateDataProvider(rows), ScrollBoxConstants.RetainScrollPosition)
     emptyText:SetShown(#rows == 0)
+    emptyText:SetText(text and searched ~= "" and "None of your crafts match that search."
+      or "Open each of your profession windows once, so the addon can learn your recipes.")
     RefreshBar()
   end
   Reopen = Refresh
+
+  searchBox:HookScript("OnTextChanged", function(self)
+    local text = strtrim(self:GetText() or ""):lower()
+    if text == searched then
+      return
+    end
+    searched = text
+    local before = opened
+    Refresh()
+    if before and not opened then
+      VS.CraftBuy.Stop() -- the opened recipe isn't among them: closed, like folding it up
+    end
+  end)
+  searchBox:SetScript("OnEscapePressed", function(self)
+    self:SetText("")
+    self:ClearFocus()
+  end)
+  searchBox:SetScript("OnEnterPressed", function(self)
+    self:ClearFocus()
+  end)
 
   local function SetCrafts(count)
     count = math.max(0, math.min(999, count)) -- 0: nothing to buy (after a finished run)
@@ -785,6 +885,10 @@ function UI.CreateCraftingTab(parent)
   buyButton:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
     GameTooltip:AddLine("Buy missing")
+    if openedRow and openedRow.readyAt then
+      GameTooltip:AddLine(("On cooldown: you can't craft this for another %s."):format(
+        VS.Cooldowns.LeftText(openedRow.readyAt)), 1, 0.5, 0.25, true)
+    end
     GameTooltip:AddLine(("Buys the ticked materials you're short of, one material at a time: click to check its"
       .. " price, click to buy, click to confirm the price the auction house quotes. It won't pay more than %d%%"
       .. " over Auctionator's price, and skips a material instead (with the reason in chat)."):format(20),
@@ -886,11 +990,26 @@ function UI.CreateCraftingTab(parent)
     end
   end)
 
+  -- the time left on cooldowns goes on while the tab is open
+  local ticking = false
+  local function Tick()
+    ticking = panel:IsShown()
+    if ticking then
+      C_Timer.After(60, function()
+        RefreshSoon()
+        Tick()
+      end)
+    end
+  end
+
   panel:SetScript("OnShow", function()
     RefreshUpdateButton()
     UpdateHeaders()
     Crafting.LoadItems()
     Refresh()
+    if not ticking then
+      Tick()
+    end
   end)
   panel:SetScript("OnHide", function()
     VS.CraftBuy.Stop()

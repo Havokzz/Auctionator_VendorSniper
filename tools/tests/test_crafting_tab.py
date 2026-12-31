@@ -62,6 +62,7 @@ CreateFrame = function(kind, name, parent, template)
   local frame = Create(kind, name, parent, template)
   if kind == "Button" and not template then HEADERS[#HEADERS + 1] = frame end
   if kind == "CheckButton" then CHECK = frame end
+  if template == "SearchBoxTemplate" then SEARCH = frame end
   return frame
 end
 PANEL = VS.UI.CreateCraftingTab(Create("Frame"))
@@ -184,5 +185,61 @@ c.check("Open your Tailoring window once" in L("Tip('Silk Bag')"), "and the tool
 X("rawset(_G, 'ProfessionsFrame', { IsShown = function() return true end }); WINDOWS.Tailoring[1][2] = 1;"
   " OPEN = 'Tailoring'; Fire('SKILL_LINES_CHANGED'); RunTimers()")
 c.check(L("Cell('Silk Bag', 'profession')").startswith("|cffffff00"), "a skill point turns it yellow by itself")
+c.check(L("#ERRORS") == 0, f"no errors ({L('ERRORS[1]')})")
+
+# a recipe on cooldown: a clock before its name and the time left instead of how many the bags are good for
+X("""COOLING = {}
+issecretvalue = function() return false end -- cooldowns can be read (hidden ones: test_cooldowns.py)
+C_Secrets = { ShouldCooldownsBeSecret = function() return false end }
+C_TradeSkillUI.GetRecipeCooldown = function() end
+C_Spell.GetSpellCooldown = function(id) return { startTime = COOLING[id] and GetTime() - 60 or 0, duration = COOLING[id] or 0 } end
+C_Item.GetItemCount = function() return 7 end
+if ROWS[1].kind == "group" then VendorSniperDB.craftGroup = false end
+VS.Fire("CRAFTING_CHANGED"); RunTimers()""")
+c.check(L("Cell('Silk Bag', 'craftable')") == 7 and "PocketWatch" not in L("Cell('Silk Bag', 'name')"),
+        "no cooldown: how many the bags are good for, as before")
+X('COOLING[2] = 24 * 3600; VS.Fire("CRAFTING_CHANGED"); RunTimers()')
+c.check(L("Cell('Silk Bag', 'craftable')") == "|cffff804023h 59m|r" and "PocketWatch" in L("Cell('Silk Bag', 'name')"),
+        "on cooldown: a clock before its name, and the time left")
+c.check("On cooldown: ready in 23h 59m." in L("Tip('Silk Bag')") and "materials for 7" in L("Tip('Silk Bag')"),
+        "its tooltip says so, and how many the bags are good for")
+c.check("cooldown" not in L("Tip('Apple Pie')").lower(), "other recipes' tooltips don't mention it")
+X('if VS.UI and not Named("cooldown") then Click("Silk Bag") end')
+kinds = L("List()").split(", ")
+at = kinds.index("Silk Bag")
+c.check(kinds[at + 1:at + 4] == ["cooldown", "mathead", "mat"], f"opened: a warning line above its materials ({kinds})")
+X('for _, row in ipairs(ROWS) do if row.kind == "cooldown" then NOTE = CreateFrame("Button"); rawset(NOTE, "vsBuilt", false)'
+  ' INIT(NOTE, row) end end')
+note = L('rawget(NOTE.note, "__text")')
+c.check("On cooldown: you can't craft this for another 23h 59m." in note and "still buy the materials" in note,
+        "it says it can't be crafted for how long, and that the materials can still be bought")
+X('for _, row in ipairs(ROWS) do if row.name == "Apple Pie" then INIT(NOTE, row) end end')
+c.check(L('rawget(NOTE.note, "__text")') == "", "the same row used for another recipe: no warning left on it")
+c.check(L("(function() for _, r in ipairs(ROWS) do if r.kind == 'mat' then return r.toBuy ~= nil and not r.blocked end end end)()"),
+        "its materials are listed to buy as always")
+X('Click("Silk Bag"); VendorSniperDB.craftSort, VendorSniperDB.craftSortDescending = "craftable", true; VS.Fire("CRAFTING_CHANGED"); RunTimers()')
+c.check(L("ROWS[#ROWS].name") == "Silk Bag", "sorted by how many can be crafted now: it comes last")
+
+# the search box: by the crafted item's name or the recipe's, any order of words, in folded professions too
+X("""COOLING = {}
+VendorSniperDB.craftSort, VendorSniperDB.craftSortDescending, VendorSniperDB.craftGroup = "name", false, false
+for _, p in pairs(VS.Recipes.GetProfessions()) do for id, r in pairs(p.recipes) do
+  if id == 6 then r.name = "Transmute: Riddle" end end end
+STOPS = 0; local stop = VS.CraftBuy.Stop; VS.CraftBuy.Stop = function(...) STOPS = STOPS + 1 return stop(...) end
+function Search(text) rawset(SEARCH, "GetText", function() return text end); SEARCH.__scripts.OnTextChanged(SEARCH, true); return List() end""")
+everything = L("Search('')") if L("Search('zzz')") is not None else ""
+c.check(len(everything.split(", ")) == 6, f"no search: every craft ({everything})")
+c.check(L("Search('SILK')") == "Silk Bag" and L("Search('  bag silk ')") == "Silk Bag", "part of a name, any case and order")
+c.check(L("Search('transmute')") == "Mystery", "a recipe's own name finds the item it makes")
+c.check(L("Search('in')") == "Linen Belt, Zinc Rod", "several match: all of them, in the list's order")
+c.check(L("Search('silk rod')") == "", "every word has to match")
+X('Search("silk"); Click("Silk Bag"); STOPS = 0; Search("sil")')
+c.check("mat" in L("List()").split(", ") and L("STOPS") == 0, "an opened craft that still matches stays open")
+X('Search("pie")')
+c.check(L("List()") == "Apple Pie" and L("STOPS") > 0, "one that no longer matches closes, and stops buying for it")
+X('Search(""); VS.SetSetting("craftGroup", true); RunTimers(); Click("Cooking")')
+c.check("[Cooking 1 +]" in L("List()") and "Apple Pie" not in L("List()"), "by profession, Cooking folded up")
+c.check(L("Search('pie')") == "[Cooking 1], Apple Pie", "a search shows it all the same")
+c.check("[Cooking 1 +]" in L("Search('')"), "and it's folded up again afterwards")
 c.check(L("#ERRORS") == 0, f"no errors ({L('ERRORS[1]')})")
 c.done()

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Merchant's Favor and Writs now share one tab, Writs & Favor, with a switch at the top.
+- Profession window: under a recipe, the best way to sell is green for a profit and red for a loss.
+- Crafting tab: a search box finds a craft by its name or its recipe's name.
+- Crafting tab: a recipe on cooldown (Mooncloth, transmutes) shows a clock and how long until it's ready.
+
 ## 2.16.0
 
 - Gear tab: Upgrades only also lists upgrades for your off specs in Forever Leveling BiS, marked with the spec's icon.

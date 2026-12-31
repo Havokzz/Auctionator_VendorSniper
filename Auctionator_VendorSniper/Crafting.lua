@@ -125,6 +125,7 @@ function Crafting.Evaluate(recipeID, recipe, professionName)
     recipeID = recipeID,
     profession = professionName,
     name = name or recipe.name,
+    recipeName = recipe.name, -- "Transmute: Arcanite" for the item Arcanite Bar
     icon = C_Item.GetItemIconByID(recipe.output) or recipe.icon,
     output = recipe.output,
     link = link,
@@ -147,12 +148,15 @@ function Crafting.Evaluate(recipeID, recipe, professionName)
   }
 end
 
--- One row per recipe this character knows (see Evaluate), sorted by profit, unknown profits last.
+-- One row per recipe this character knows (see Evaluate; and readyAt, while it's on cooldown), sorted by profit,
+-- unknown profits last.
 function Crafting.GetRows()
   local rows = {}
   for professionName, profession in pairs(VS.Recipes.GetProfessions()) do
     for recipeID, recipe in pairs(profession.recipes) do
-      rows[#rows + 1] = Crafting.Evaluate(recipeID, recipe, professionName)
+      local row = Crafting.Evaluate(recipeID, recipe, professionName)
+      row.readyAt = VS.Cooldowns.ReadyAt(recipeID) -- on cooldown until then, or nil
+      rows[#rows + 1] = row
     end
   end
   table.sort(rows, function(a, b)
@@ -175,7 +179,7 @@ Crafting.SORTS = {
   profit = { value = function(row) return row.profit end, descending = true },
   revenue = { value = function(row) return row.revenue end, descending = true },
   cost = { value = function(row) return row.unpriced == 0 and row.cost or nil end },
-  craftable = { value = function(row) return row.craftable end, descending = true },
+  craftable = { value = function(row) return row.readyAt and 0 or row.craftable end, descending = true },
   sold = { value = function(row) return row.sellRate end, descending = true },
   difficulty = { value = function(row) return row.difficulty end }, -- orange first
 }
