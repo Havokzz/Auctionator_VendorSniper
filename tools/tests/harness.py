@@ -344,6 +344,7 @@ function Recorder:GetOwner() return TT.owner end
 function Recorder:IsShown() return TT.owner ~= nil end
 function Recorder:SetHyperlink(link) TT.shown = "SetHyperlink " .. tostring(link) end
 function Recorder:SetItemKey(id) TT.shown = "SetItemKey " .. tostring(id) end
+function Recorder:SetSpellByID(id) TT.shown = "SetSpellByID " .. tostring(id) end
 function Recorder:SetItemByID(id) TT.shown = "SetItemByID " .. tostring(id) end
 function Recorder:AddLine(text) TT.lines[#TT.lines + 1] = tostring(text) end
 function Recorder:AddDoubleLine(l, r) TT.lines[#TT.lines + 1] = tostring(l) .. " | " .. tostring(r) end

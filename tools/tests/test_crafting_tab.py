@@ -242,4 +242,39 @@ c.check("[Cooking 1 +]" in L("List()") and "Apple Pie" not in L("List()"), "by p
 c.check(L("Search('pie')") == "[Cooking 1], Apple Pie", "a search shows it all the same")
 c.check("[Cooking 1 +]" in L("Search('')"), "and it's folded up again afterwards")
 c.check(L("#ERRORS") == 0, f"no errors ({L('ERRORS[1]')})")
+
+# enchants: nothing to sell, but their materials can be bought from here
+X("""SAID = {}; VS.Print = function(text, ...) SAID[#SAID + 1] = select("#", ...) > 0 and text:format(...) or text end
+NAMES[51], NAMES[52], NAMES[53] = "Enchant Bracer - Minor Agility", "Enchant Boots - Minor Speed", "Enchant Cloak - Unknown"
+WINDOWS.Enchanting = { { 1, 1 }, { 51, 0 }, { 52, 3 }, { 53, 2 } } -- the rod is an item, the rest are enchants
+PRICES[151], PRICES[152] = 700, 90000
+local Info, Schematic = C_TradeSkillUI.GetRecipeInfo, C_TradeSkillUI.GetRecipeSchematic
+C_TradeSkillUI.GetRecipeInfo = function(id) local info = Info(id); info.learned = id ~= 53; return info end
+C_TradeSkillUI.GetRecipeSchematic = function(id) local s = Schematic(id); if id > 50 then s.outputItemID = nil end return s end
+VendorSniperDB.craftSort, VendorSniperDB.craftSortDescending, VendorSniperDB.craftGroup = "profit", true, false
+OpenWindow("Enchanting"); Search("")""")
+names = L("List()").split(", ")
+c.check(names[-2:] == ["Enchant Boots - Minor Speed", "Enchant Bracer - Minor Agility"],
+        f"the enchants you know come last, by name; one you haven't learned isn't listed ({names[-3:]})")
+c.check(L("SAID[#SAID]") == "learned 3 Enchanting recipes for the Crafting tab.", "chat counts them too")
+for sort, down in (("cost", False), ("cost", True), ("name", False), ("craftable", True), ("difficulty", False)):
+    X(f'VendorSniperDB.craftSort, VendorSniperDB.craftSortDescending = "{sort}", {str(down).lower()}; VS.Fire("CRAFTING_CHANGED"); RunTimers()')
+    c.check(all("Enchant" in n for n in L("List()").split(", ")[-2:]), f"last when sorted by {sort}{' (highest first)' if down else ''} too")
+E = "Enchant Bracer - Minor Agility"
+c.check(L(f"Cell('{E}', 'name')") == "Bracer - Minor Agility" and L(f"Cell('{E}', 'cost')") == L("VS.FormatMoney(700)"),
+        "its name without the Enchant in front, and what it costs")
+c.check(L(f"Cell('{E}', 'profit')") == "|cff808080-|r" and L(f"Cell('{E}', 'revenue')") == "|cff808080-|r",
+        "no price or profit, and no loss in red either")
+c.check("can't be sold" in L(f"Tip('{E}')") and L("TT.shown") == "SetSpellByID 51" and "No auction" not in L(f"Tip('{E}')"),
+        "its tooltip: the enchant itself, its materials, and why it's down there")
+X(f"Click('{E}')")
+c.check(f"{E}, mathead, mat, " in L("List()") + ", ", "opened: its materials, to buy like any other craft's")
+c.check(L("(function() for _, r in ipairs(ROWS) do if r.kind == 'mat' then return r.itemID end end end)()") == 151, "the right ones")
+X("ASKED = nil; Auctionator = { API = { v1 = { MultiSearchAdvanced = function(_, terms) ASKED = terms end } } };"
+  " VS.Crafting.SearchReagents(Named('" + E + "'), 2)")
+c.check(L("#ASKED") == 1 and L("ASKED[1].searchString") == "Mat151", "Search looks for its materials only, not for the enchant")
+c.check(L("Search('agility')").split(", ")[0] == E, "the search box finds it")
+X('Search(""); VS.SetSetting("craftGroup", true); RunTimers()')
+c.check("[Enchanting 3], Zinc Rod, Enchant" in L("List()"), "by profession: under Enchanting, after what can be sold")
+c.check(L("#ERRORS") == 0, f"no errors ({L('ERRORS[1]')})")
 c.done()

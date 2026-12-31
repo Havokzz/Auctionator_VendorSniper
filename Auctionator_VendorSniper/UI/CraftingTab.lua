@@ -14,17 +14,17 @@ local STALE_DAYS = 2 -- auction prices at least this old are greyed out
 -- Columns, anchored from the right edge. sort: the order (Crafting.SORTS) a click on the header picks, and what the
 -- header's tooltip calls it.
 local COLUMNS = {
-  { key = "profit", header = "Profit", width = 100, right = -8, sort = "profit", by = "profit" },
-  { key = "revenue", header = "Sells for", width = 140, right = -116, sort = "revenue", by = "what it sells for" },
-  { key = "cost", header = "Cost", width = 100, right = -264, sort = "cost", by = "cost" },
-  { key = "made", header = "Makes", width = 40, right = -372 },
-  { key = "craftable", header = "In bags", width = 50, right = -420, sort = "craftable",
+  { key = "profit", header = "Profit", width = 84, right = -8, sort = "profit", by = "profit" },
+  { key = "revenue", header = "Sells for", width = 124, right = -100, sort = "revenue", by = "what it sells for" },
+  { key = "cost", header = "Cost", width = 90, right = -232, sort = "cost", by = "cost" },
+  { key = "made", header = "Makes", width = 40, right = -330 },
+  { key = "craftable", header = "In bags", width = 50, right = -378, sort = "craftable",
     by = "how many you can craft now" },
-  { key = "age", header = "Age", width = 28, right = -478 },
-  { key = "sold", header = "Sold", width = 40, right = -514, sort = "sold", by = "your sell rate" },
-  { key = "profession", header = "Prof.", width = 36, right = -562, sort = "difficulty", by = "skill-up" },
+  { key = "age", header = "Age", width = 28, right = -436 },
+  { key = "sold", header = "Sold", width = 40, right = -472, sort = "sold", by = "your sell rate" },
+  { key = "profession", header = "Prof.", width = 36, right = -520, sort = "difficulty", by = "skill-up" },
 }
-local NAME_RIGHT = -606
+local NAME_RIGHT = -564
 
 -- How a crafted item sells best (Crafting.lua's via), as the Sells for column shows it.
 local SOLD_BY = {
@@ -156,7 +156,9 @@ end
 local function ShowRowTooltip(row)
   local data = row.data
   GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
-  if data.link then
+  if data.enchant then
+    GameTooltip:SetSpellByID(data.recipeID)
+  elseif data.link then
     GameTooltip:SetHyperlink(data.link)
   else
     GameTooltip:SetItemByID(data.output)
@@ -176,7 +178,9 @@ local function ShowRowTooltip(row)
       or (RED .. "no price|r")
     GameTooltip:AddDoubleLine(("   %dx %s"):format(reagent.quantity, name), price, 1, 1, 1, 1, 1, 1)
   end
-  if data.revenue then
+  if data.enchant then
+    GameTooltip:AddLine("It can't be sold, so it's listed after your other crafts.", 0.7, 0.7, 0.7)
+  elseif data.revenue then
     GameTooltip:AddDoubleLine(("Sells for %s"):format(SOLD_BY[data.via]), Money(data.revenue), 1, 0.82, 0, 1, 1, 1)
   else
     GameTooltip:AddLine("No auction or vendor price for the crafted item yet.", 1, 0.5, 0.5)
@@ -185,7 +189,9 @@ local function ShowRowTooltip(row)
   AddSkillUpHint(data)
   GameTooltip:AddLine(" ")
   GameTooltip:AddLine("Click to see its materials and buy what's missing.", 0.6, 0.8, 1)
-  GameTooltip:AddLine("Point at Sells for or Profit to see how the profit adds up.", 0.6, 0.8, 1)
+  if not data.enchant then
+    GameTooltip:AddLine("Point at Sells for or Profit to see how the profit adds up.", 0.6, 0.8, 1)
+  end
   GameTooltip:Show()
 end
 
@@ -244,7 +250,7 @@ local function UpdateRowTooltip(row)
   end
   local left = row.revenue:GetLeft()
   local x = GetCursorPosition() / row:GetEffectiveScale()
-  local kind = (left and x >= left) and "profit" or "item"
+  local kind = (left and x >= left and not row.data.enchant) and "profit" or "item"
   if kind ~= row.tooltipKind then
     row.tooltipKind = kind
     if kind == "profit" then
@@ -451,11 +457,14 @@ local function InitRow(row, data)
   row.icon:SetPoint("LEFT", 4, 0)
   row.icon:SetTexture(data.icon)
   -- the link (quality colour) can arrive after the list was built: an item that loaded late is looked up again
-  if not data.link then
+  if not data.link and data.output then
     local _, link = C_Item.GetItemInfo(data.output)
     data.link = link
   end
-  row.name:SetText((data.readyAt and CLOCK or "") .. (data.link or data.name or ("item " .. data.output)))
+  -- (as in the profession window, an enchant's name goes without the "Enchant " in front)
+  local name = data.enchant and ((data.name or "?"):match("^Enchant (.+)$") or data.name or "?")
+    or data.link or data.name or ("item " .. data.output)
+  row.name:SetText((data.readyAt and CLOCK or "") .. name)
   local skillUp = SKILL_UPS[data.difficulty]
   local short = SHORT_PROFESSION[data.profession] or data.profession:sub(1, 4)
   row.profession:SetText((skillUp and skillUp.color or "|cffffffff") .. short .. "|r")
@@ -468,6 +477,12 @@ local function InitRow(row, data)
   end
   row.made:SetText(data.made == math.floor(data.made) and data.made or ("%.1f"):format(data.made))
   row.cost:SetText(Money(data.cost) .. (data.unpriced > 0 and (RED .. " +?|r") or ""))
+  if data.enchant then -- nothing to sell: only what it costs
+    row.made:SetText("")
+    row.revenue:SetText(GREY .. "-|r")
+    row.profit:SetText(GREY .. "-|r")
+    return
+  end
   row.revenue:SetText(data.revenue and ("%s %s"):format(VS.FormatMoney(data.revenue), SOLD_BY[data.via]) or "?")
   if data.profit then
     row.profit:SetText((data.profit >= 0 and GREEN or RED) .. (data.profit < 0 and "-" or "")
@@ -484,8 +499,10 @@ local function Professions()
   local list = {}
   for name, profession in pairs(VS.Recipes.GetProfessions()) do
     local count = 0
-    for _ in pairs(profession.recipes) do
-      count = count + 1
+    for _, recipes in ipairs({ profession.recipes, profession.enchants or {} }) do
+      for _ in pairs(recipes) do
+        count = count + 1
+      end
     end
     list[#list + 1] = { name = name, count = count, updated = profession.updated }
   end

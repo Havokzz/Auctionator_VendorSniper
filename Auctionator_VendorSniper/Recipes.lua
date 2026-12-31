@@ -4,9 +4,10 @@ local _, VS = ...
 -- (C_TradeSkillUI), which only has recipe data while the window is open, so what was seen is saved per
 -- character: VendorSniperDB.characters["Name-Realm"].professions[professionName] =
 --   { updated = time(), professionID, recipes = { [recipeID] = { name, icon, output, made, difficulty, reagents =
---   { {itemID, quantity} } } } }
+--   { {itemID, quantity} } } }, enchants = { the same, for learned recipes that make no item (output nil) } }
 -- difficulty: the skill-up colour (0 orange, 1 yellow, 2 green, 3 grey), at the skill the character had then.
--- Recipes without an item to sell (most enchants) are left out. Professions the character no longer has are
+-- Recipes without an item to sell (most enchants) are kept apart in enchants: only the Crafting tab lists them, for
+-- buying their materials. Professions the character no longer has are
 -- forgotten at login and when its skills change (see "Dropped professions" below).
 -- Recipes not learned yet are saved apart, in .unlearned[professionName] = { updated, recipes } (enchants
 -- included, with output nil), for the recipe profit in trainer and recipe item tooltips. The Crafting tab
@@ -153,6 +154,7 @@ local function Capture()
     return
   end
   local recipes, count, unlearned, unlearnedCount = {}, 0, {}, 0
+  local enchants = {}
   for _, recipeID in ipairs(recipeIDs) do
     local recipe = ReadRecipe(recipeID)
     if recipe then
@@ -160,8 +162,13 @@ local function Capture()
       count = count + 1
     else
       local info = C.GetRecipeInfo(recipeID)
-      recipe = info and not info.learned and ReadRecipe(recipeID, true, true)
-      if recipe then
+      recipe = ReadRecipe(recipeID, true, true)
+      if recipe and info.learned then
+        if #recipe.reagents > 0 then
+          enchants[recipeID] = recipe
+          count = count + 1
+        end
+      elseif recipe then
         unlearned[recipeID] = recipe
         unlearnedCount = unlearnedCount + 1
       end
@@ -176,15 +183,18 @@ local function Capture()
   data.unlearned[professionName] = { updated = time(), professionID = professionID, recipes = unlearned }
   VS.Debug("recipes: %s, %d not learned yet", professionName, unlearnedCount)
   if count == 0 then
-    return -- nothing with an item to sell is learned (Enchanting); keep the Crafting tab as it was
+    return -- nothing is learned; keep the Crafting tab as it was
   end
   local previous = data.professions[professionName]
   local previousCount = 0
-  for _ in pairs(previous and previous.recipes or {}) do
-    previousCount = previousCount + 1
+  for _, group in ipairs({ previous and previous.recipes or {}, previous and previous.enchants or {} }) do
+    for _ in pairs(group) do
+      previousCount = previousCount + 1
+    end
   end
-  data.professions[professionName] = { updated = time(), professionID = professionID, recipes = recipes }
-  VS.Debug("recipes: %s, %d with an item to sell", professionName, count)
+  data.professions[professionName] = { updated = time(), professionID = professionID, recipes = recipes,
+    enchants = enchants }
+  VS.Debug("recipes: %s, %d learned", professionName, count)
   if count ~= previousCount then
     VS.Print("learned %d %s recipes for the Crafting tab.", count, professionName)
   end

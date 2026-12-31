@@ -24,6 +24,7 @@ Lists every auction selling for less than a vendor will pay for it, or less than
 - Deals are sorted by profit per item, with how much each item earns and the total for every unit on sale. The **Sort** dropdown can put the best **return on gold** first instead (most profit for the gold spent), or the **lowest risk**.
 - **Buy** buys the selected deal. It checks the live price again first, so you never pay more than the item is worth. The game allows one purchase per click.
 - The **Deals** dropdown picks what auctions are compared with: **Vendor only**, **Disenchant only** (gear against its disenchant materials, shown as "DE", even when a vendor would pay more) or **Both** (whichever is worth more). Min profit and Max risk apply to disenchant deals.
+- While a scan runs, disenchant deals show at once at the materials' prices from before, marked with a **~**. They're corrected as soon as the scan reaches the materials, and the add-on looks the materials up before it lets you buy one.
 - **Disenchant risk**: most gear disenchants into dust most of the time, and the rarer essences and shards make up its average value. The **Risk** column shows how often disenchanting one item is worth less than you paid. Hover a deal to see every possible result and the risk when you buy several, which evens out the luck. Set a **max risk** on the tab to skip the gambles.
 - **Sell to vendor**: what you buy is sold automatically the next time you talk to a merchant. Only the units you bought are sold, never copies you already had.
 - Set a minimum profit per item (click it on the tab) and an optional spending cap per session.
@@ -62,6 +63,7 @@ Lists your recipes by profit, or by any column you click: material cost (from th
 - **Update prices** searches every product and material again.
 - **Click a recipe** to open it: a line for each material with how many your crafts need, how many you have in your bags and bank, how many to buy and what they cost. Set how many you want to craft with the **Crafts** box.
 - **Buy missing** buys what you're short of, one material at a time (a click to buy, a click to confirm the quoted price), never more than 20% over Auctionator's price. Untick a material to leave it out; vendor materials are left for a vendor. **Search** opens the recipe and its materials in Auctionator's Shopping tab.
+- **Enchants** are listed after everything else, whatever the order, since they can't be sold: open one to buy its materials.
 - **Search** finds a craft by its name or its recipe's name, so "transmute" lists all your transmutes.
 - A recipe **on cooldown**, like Mooncloth or a transmute, has a clock before its name, and **In bags** shows how long until you can craft it again. You can still buy its materials.
 - **Skill-up colours**: the **Prof.** column is orange, yellow, green or grey, as in the profession window. Click its header to put the recipes that still give skill points first.

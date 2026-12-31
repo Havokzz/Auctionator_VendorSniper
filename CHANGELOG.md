@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Vendor Deals: disenchant deals show while the scan runs (a ~ marks an estimate), and no longer vanish in a rescan.
+- Crafting tab: enchants are listed too, at the bottom, so you can buy their materials. Open the Enchanting window once.
+- Crafting tab: item names have more room.
+
 ## 2.17.0
 
 Happy New Year! Thank you all for your ideas and bug reports in 2026.

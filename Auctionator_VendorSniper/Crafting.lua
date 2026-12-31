@@ -24,10 +24,12 @@ local function AllItemIDs()
     end
   end
   for _, profession in pairs(VS.Recipes.GetProfessions()) do
-    for _, recipe in pairs(profession.recipes) do
-      Add(recipe.output)
-      for _, reagent in ipairs(recipe.reagents) do
-        Add(reagent.itemID)
+    for _, recipes in ipairs({ profession.recipes, profession.enchants or {} }) do
+      for _, recipe in pairs(recipes) do
+        Add(recipe.output)
+        for _, reagent in ipairs(recipe.reagents) do
+          Add(reagent.itemID)
+        end
       end
     end
   end
@@ -101,7 +103,8 @@ end
 -- reagents = { {itemID, quantity, price, source, buyer} } } (buyer: the character a vendor price is for).
 -- listed is what everything one craft makes sells for on the auction house before the 5% cut (nil when
 -- it's sold to a vendor). sales is what one craft makes sold each way, after the cut: { AH, vendor, disenchant }.
--- profit is nil when a price is missing.
+-- profit is nil when a price is missing, and for a recipe that makes no item (enchant is true then: only its cost
+-- counts).
 function Crafting.Evaluate(recipeID, recipe, professionName)
   local cost, unpriced, reagents = 0, 0, {}
   for _, reagent in ipairs(recipe.reagents) do
@@ -114,20 +117,28 @@ function Crafting.Evaluate(recipeID, recipe, professionName)
       unpriced = unpriced + 1
     end
   end
-  local sale, via, listed, sales = BestSale(recipe.output)
+  local sale, via, listed, sales
+  if recipe.output then
+    sale, via, listed, sales = BestSale(recipe.output)
+  end
+  sales = sales or {}
   for way, value in pairs(sales) do
     sales[way] = math.floor(value * recipe.made)
   end
   local revenue = sale and math.floor(sale * recipe.made) or nil
-  local name, link, quality = C_Item.GetItemInfo(recipe.output)
-  local sellRate, sold, ended = VS.Sales.Rate(name or recipe.name)
+  local name, link, quality, sellRate, sold, ended
+  if recipe.output then
+    name, link, quality = C_Item.GetItemInfo(recipe.output)
+    sellRate, sold, ended = VS.Sales.Rate(name or recipe.name)
+  end
   return {
     recipeID = recipeID,
     profession = professionName,
     name = name or recipe.name,
     recipeName = recipe.name, -- "Transmute: Arcanite" for the item Arcanite Bar
-    icon = C_Item.GetItemIconByID(recipe.output) or recipe.icon,
+    icon = recipe.output and C_Item.GetItemIconByID(recipe.output) or recipe.icon,
     output = recipe.output,
+    enchant = not recipe.output or nil,
     link = link,
     quality = quality,
     made = recipe.made,
@@ -153,10 +164,12 @@ end
 function Crafting.GetRows()
   local rows = {}
   for professionName, profession in pairs(VS.Recipes.GetProfessions()) do
-    for recipeID, recipe in pairs(profession.recipes) do
-      local row = Crafting.Evaluate(recipeID, recipe, professionName)
-      row.readyAt = VS.Cooldowns.ReadyAt(recipeID) -- on cooldown until then, or nil
-      rows[#rows + 1] = row
+    for _, recipes in ipairs({ profession.recipes, profession.enchants or {} }) do
+      for recipeID, recipe in pairs(recipes) do
+        local row = Crafting.Evaluate(recipeID, recipe, professionName)
+        row.readyAt = VS.Cooldowns.ReadyAt(recipeID) -- on cooldown until then, or nil
+        rows[#rows + 1] = row
+      end
     end
   end
   table.sort(rows, function(a, b)
@@ -184,7 +197,8 @@ Crafting.SORTS = {
   difficulty = { value = function(row) return row.difficulty end }, -- orange first
 }
 
--- Sorts rows in place by the craftSort setting; ties go by profit, then name.
+-- Sorts rows in place by the craftSort setting; ties go by profit, then name. Enchants can't be sold, so they come
+-- after everything else, whatever the order.
 function Crafting.SortRows(rows)
   local ValueOf = (Crafting.SORTS[VS.GetSetting("craftSort")] or Crafting.SORTS.profit).value
   local descending = VS.GetSetting("craftSortDescending")
@@ -199,6 +213,9 @@ function Crafting.SortRows(rows)
     return x < y
   end
   table.sort(rows, function(a, b)
+    if a.enchant ~= b.enchant then
+      return b.enchant == true
+    end
     local first = Compare(ValueOf(a), ValueOf(b), descending)
     if first == nil then
       first = Compare(a.profit, b.profit, true)
@@ -242,7 +259,7 @@ function Crafting.SearchReagents(row, times)
     return
   end
   local terms = {}
-  local product = C_Item.GetItemInfo(row.output) or row.name
+  local product = row.output and (C_Item.GetItemInfo(row.output) or row.name)
   if product then
     terms[1] = { searchString = product, isExact = true }
   end
