@@ -36,6 +36,7 @@ local DEFAULTS = {
   gearSortDescending = false,
   craftSort = "profit",      -- Crafting tab: the list's order (Crafting.SORTS), picked in its column headers
   craftSortDescending = true,
+  shopSound = true,          -- Mat Sniper: a sound when it finds something under your price
   craftGroup = false,        -- Crafting tab: the list under a heading per profession
 }
 

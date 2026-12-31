@@ -222,6 +222,10 @@ Checkbox("autoScan", "Auto-scan",
 NumberField("autoScanSeconds", "Seconds between auto-scans",
   "Time from the end of one scan to the start of the next. At least 30.", "s", 30, 3600)
 
+Header("Mat Sniper")
+Checkbox("shopSound", "Sound when it finds something",
+  "Plays a sound as soon as something on your list is under your price. Tick it to hear it.")
+
 Header("Merchants")
 Checkbox("sellJunk", "Sell junk automatically",
   "Grey (poor quality) items in your bags are sold whenever you open a merchant.")

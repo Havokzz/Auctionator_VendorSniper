@@ -998,7 +998,34 @@ local function AutoQuote()
 end
 
 -- Something at or below its price was found: buy it (the next press), checking the rest of the list later.
+-- The sound for a find (Sounds/Find.ogg, by soundeffect-lab.info: see LICENSE), on the master volume, as many players
+-- turn sound effects down. The game's ready check stands in when it can't be played, as before the restart a new file
+-- needs.
+local ALERT_PAUSE = 5 -- seconds without another one for the same item: what's left of a find is often offered again
+local alerted, alertedAt
+
+local function PlayAlert()
+  if not PlaySoundFile("Interface\\AddOns\\Auctionator_VendorSniper\\Sounds\\Find.ogg", "Master") then
+    PlaySound(SOUNDKIT and SOUNDKIT.READY_CHECK or 8960, "Master")
+  end
+end
+
+local function Alert(itemID)
+  if VS.GetSetting("shopSound") == false or (alerted == itemID and GetTime() - alertedAt < ALERT_PAUSE) then
+    return
+  end
+  alerted, alertedAt = itemID, GetTime()
+  PlayAlert()
+end
+
+VS.On("SETTINGS_CHANGED", function(key, value)
+  if key == "shopSound" and value then
+    PlayAlert() -- ticked in the options: this is what it sounds like
+  end
+end)
+
 function Offer(found)
+  Alert(found.entry.itemID)
   offer, quote = found, nil
   if found.kind == "commodity" and not VendorSniperDB.shopStartNeedsPress then
     AutoQuote()

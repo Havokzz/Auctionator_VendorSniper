@@ -1,7 +1,9 @@
 """Loads the whole add-on and snipes two items with Mat Sniper on a clock the test moves: a search the auction house
 drops is sent again shortly, isn't counted as "not on sale", and can't hold up the rest of the list. And a second
 result for the item just searched, which the game sends by itself, is read and bought from."""
-from harness import ADDON_NAME, GAME, Checker, load, new_lua, toc_files
+import os
+
+from harness import ADDON, ADDON_NAME, GAME, Checker, load, new_lua, toc_files
 
 lua = new_lua()
 lua.execute(GAME)
@@ -160,5 +162,30 @@ step("idle nil nil nil", "stopped meanwhile: nothing")
 
 X("Start(); Answer(11); Cheap(11); Answer(11); Shop.Press(); Fire('COMMODITY_PRICE_UPDATED', 500, 1500); Answer(11)")
 step("watching nil nil nil", "gone by the time of the quote: the next result doesn't offer it again without a search")
+
+# the sound for a find
+X("""HEARD = {}; SOUNDKIT = { READY_CHECK = 8960 }
+PlaySound = function(id, channel) HEARD[#HEARD + 1] = id .. " " .. tostring(channel) end
+PlaySoundFile = function(file, channel) if NOFILE then return false end
+  FILE = file; HEARD[#HEARD + 1] = file:match("[^\\\\]+$") .. " " .. tostring(channel); return true end
+ROWS[11] = nil; Wait(60)
+function Heard() local out = table.concat(HEARD, ", "); HEARD = {}; return out end""")
+X("Start(); Answer(11)")
+c.check(L("Heard()") == "", "nothing under the price: no sound")
+X("Start(); Cheap(11); Answer(11)")
+c.check(L("Heard()") == "Find.ogg Master", "a find: its sound, on the master volume")
+path = ADDON + L("FILE").replace("\\", "/").split("Auctionator_VendorSniper/", 1)[1]
+c.check(os.path.getsize(path) > 5000, "and the file is there")
+X("local at = CLOCK; Start(); CLOCK = at + 1; Cheap(11); Answer(11)") # (Start waits 30 seconds)
+c.check(L("Heard()") == "", "the same item again a second later: no second one")
+X("Start(); Cheap(11); Answer(11)")
+c.check(L("Heard()") == "Find.ogg Master", "half a minute later: a new find")
+X("NOFILE = true; Start(); Cheap(11); Answer(11); NOFILE = nil")
+c.check(L("Heard()") == "8960 Master", "the file can't be played: the ready check instead")
+X("VS.SetSetting('shopSound', false); Start(); Cheap(11); Answer(11)")
+step("ready 11 3 150", "turned off: the find is offered all the same")
+c.check(L("Heard()") == "", "without a sound")
+X("VS.SetSetting('shopSound', true)")
+c.check(L("Heard()") == "Find.ogg Master", "ticked in the options: it plays once, to hear what it is")
 c.check(L("#ERRORS") == 0, f"no errors ({L('ERRORS[1]')})")
 c.done()
