@@ -6,7 +6,7 @@
 - Crafting tab: enchants are listed too, at the bottom, so you can buy their materials. Open the Enchanting window once.
 - Crafting tab: item names have more room.
 - Crafting tab: Check prices replaces Search under an opened craft. It updates its prices without leaving the tab.
-- Mat Sniper: a sound plays when it finds something under your price. You can turn it off in the options.
+- Mat Sniper: a sound plays when it finds something under your price. The speaker button on the tab turns it on or off.
 - Fixed: Buy missing could say it was done when nothing was bought. It now says what it didn't buy and why.
 - Fixed: Buy missing skipped materials as too expensive when its price for them was out of date. It now looks it up first.
 

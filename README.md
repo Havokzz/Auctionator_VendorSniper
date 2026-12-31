@@ -84,7 +84,7 @@ A shopping list for crafting materials that get listed far below their usual pri
 
 - Add items with the search bar: type a name and pick it from the list that appears, or click the bar and Shift+click an item. Set the most you'll pay for each unit in its gold, silver and copper boxes (for example 4 silver for Runecloth), and optionally how many you want in **To buy**. It counts down as you buy, and the item is done at 0. Untick an item to keep it on the list without sniping it: fewer ticked items are each checked more often, which matters when cheap listings sell within seconds.
 - Press **Start sniping**: the add-on searches just the items on your list, over and over, until something is at or below your price. Then one press of the button, or the **Buy** key binding, buys every unit under your price at once. WoW needs a press for each purchase, so it can't buy entirely on its own.
-- A **sound** plays as soon as it finds something. Turn it off in the options.
+- A **sound** plays as soon as it finds something. Turn it on or off with the speaker button on the tab.
 - The price is checked again before every purchase, so it never pays more than your limit. If some of the cheap ones sell first (12 seen, 10 left), it buys the 10 that are left. Purchases count towards the max spend per session.
 - A line under the list shows how much you've sniped this session and all time, with a rough profit and ROI: what the mats would sell for at the going rate, after the auction house's 5%, against what you paid. Item tooltips show how many of that item you've sniped and the average price.
 - The **Keybinds** button takes you to the key bindings, to put Buy on a key you can press quickly.

@@ -187,5 +187,35 @@ step("ready 11 3 150", "turned off: the find is offered all the same")
 c.check(L("Heard()") == "", "without a sound")
 X("VS.SetSetting('shopSound', true)")
 c.check(L("Heard()") == "Find.ogg Master", "ticked in the options: it plays once, to hear what it is")
+# the speaker button on the tab
+X("""Heard(); PANEL = VS.UI.CreateMaterialsTab(CreateFrame("Frame"))
+BUTTON, TITLE = ProfiteerSnipeSound, nil
+rawset(BUTTON.icon, "SetAtlas", function(_, a) ICON = a:match("[^-]+$") end)
+GameTooltip = setmetatable({ SetText = function(_, t) TITLE = t end }, { __index = function() return function() end end })
+function Toggle() BUTTON.__scripts.OnClick(BUTTON) end""")
+X("Toggle()")
+c.check(L("VS.GetSetting('shopSound')") is False and L("ICON") == "off" and L("TITLE") == "Sound: off" and L("Heard()") == "",
+        "the speaker button: a click turns the sound off, and it looks it")
+X("Toggle()")
+c.check(L("VS.GetSetting('shopSound')") is True and L("ICON") == "on" and L("TITLE") == "Sound: on" and L("Heard()") == "Find.ogg Master",
+        "another turns it on, and plays it once")
+X("VS.SetSetting('shopSound', false)")
+c.check(L("ICON") == "off", "changed in the options: the button follows")
+# the first time, the game's help box points at it
+X("""TIPS = 0
+HelpTip = { ButtonStyle = { GotIt = 4 }, Point = { BottomEdgeCenter = 5 }, Alignment = { Left = 1 } }
+function HelpTip:Show(parent, info, at) TIPS, TIP, AT = TIPS + 1, info, at; UP = true end
+function HelpTip:Hide(_, text) if TIP and text == TIP.text then UP = false end end
+function Open() PANEL.__scripts.OnShow(PANEL) end
+VendorSniperDB.shopSoundTip = nil; Open()""")
+c.check(L("TIPS") == 1 and L("AT == ProfiteerSnipeSound") and "plays a sound" in L("TIP.text"), "opening Mat Sniper the first time: a box points at the speaker")
+X("Open()")
+c.check(L("TIPS") == 2, "not closed yet: it's there again the next time")
+X("TIP.onAcknowledgeCallback(); Open()")
+c.check(L("TIPS") == 2 and L("VendorSniperDB.shopSoundTip") is True, "closed: never again")
+X("VendorSniperDB.shopSoundTip = nil; Open(); Toggle(); Open()")
+c.check(L("TIPS") == 3 and L("UP") is False, "clicking the speaker closes it for good too")
+X("VendorSniperDB.shopSoundTip = nil; HelpTip = false; Open()")
+c.check(L("VendorSniperDB.shopSoundTip") is None, "a client without that help box: the tab opens as always")
 c.check(L("#ERRORS") == 0, f"no errors ({L('ERRORS[1]')})")
 c.done()

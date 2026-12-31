@@ -339,6 +339,59 @@ function UI.CreateMaterialsTab(parent)
   -- Profits: the Profits window on its Mat Sniper view (profit by day, and per sniped item)
   local profits = UI.Button(panel, "Profits", 80, 22)
   profits:SetPoint("RIGHT", keybinds, "LEFT", -6, 0)
+  -- The sound for a find, on or off (shopSound, also in the options), left of the search box. Turning it on plays it
+  -- once (Shop.lua).
+  local sound = CreateFrame("Button", "ProfiteerSnipeSound", panel)
+  sound:SetSize(26, 26)
+  sound:SetPoint("RIGHT", search, "LEFT", -14, 0)
+  sound.icon = sound:CreateTexture(nil, "ARTWORK")
+  sound.icon:SetAllPoints()
+  local function ShowSound() -- the game's own gold speaker, with a red line through it when it's off
+    local atlas = VS.GetSetting("shopSound") ~= false and "common-dropdown-icon-sound-on"
+      or "common-dropdown-icon-sound-off"
+    sound.icon:SetAtlas(atlas)
+    sound:SetHighlightAtlas(atlas, "ADD")
+  end
+  local function ShowSoundTooltip()
+    local on = VS.GetSetting("shopSound") ~= false
+    GameTooltip:SetOwner(sound, "ANCHOR_BOTTOMRIGHT")
+    GameTooltip:SetText(on and "Sound: on" or "Sound: off")
+    GameTooltip:AddLine(("Plays when something is under your price. Click to turn it %s."):format(on and "off" or "on"),
+      1, 1, 1, true)
+    GameTooltip:Show()
+  end
+  -- The first time: the game's own help box points at it, until the player closes it or clicks the speaker
+  -- (VendorSniperDB.shopSoundTip).
+  local SOUND_TIP = "Mat Sniper plays a sound when it finds something under your price. Click here to turn it off"
+    .. " or on."
+  local function ShowSoundTip()
+    if VendorSniperDB.shopSoundTip or not (HelpTip and HelpTip.Show) then
+      return
+    end
+    HelpTip:Show(panel, {
+      text = SOUND_TIP,
+      buttonStyle = HelpTip.ButtonStyle.GotIt,
+      targetPoint = HelpTip.Point.BottomEdgeCenter,
+      alignment = HelpTip.Alignment.Left,
+      onAcknowledgeCallback = function() VendorSniperDB.shopSoundTip = true end,
+    }, sound)
+  end
+  sound:SetScript("OnClick", function()
+    if not VendorSniperDB.shopSoundTip then
+      VendorSniperDB.shopSoundTip = true
+      pcall(function() HelpTip:Hide(panel, SOUND_TIP) end)
+    end
+    VS.SetSetting("shopSound", VS.GetSetting("shopSound") == false)
+    ShowSoundTooltip()
+  end)
+  sound:SetScript("OnEnter", ShowSoundTooltip)
+  sound:SetScript("OnLeave", GameTooltip_Hide)
+  VS.On("SETTINGS_CHANGED", function(key)
+    if key == "shopSound" then
+      ShowSound()
+    end
+  end)
+  ShowSound()
   profits:SetScript("OnClick", function()
     UI.ToggleProfits("sniper")
   end)
@@ -843,6 +896,10 @@ function UI.CreateMaterialsTab(parent)
   panel:SetScript("OnShow", function()
     Shop.SetActive(true)
     Refresh()
+    local ok, err = pcall(ShowSoundTip)
+    if not ok then
+      VS.Debug("the sound's help box failed: %s", tostring(err))
+    end
   end)
   panel:SetScript("OnHide", function()
     results:Hide()
