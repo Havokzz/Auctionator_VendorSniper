@@ -217,11 +217,11 @@ function UI.CreateFavorTab(parent)
   end)
 
   local intro = UI.Text(panel, "GameFontHighlightSmall")
-  intro:SetPoint("TOPLEFT", 58, -6)
+  intro:SetPoint("TOPLEFT", parent.leftInset or 58, -6) -- right of the Writs/Merchant's Favor switch
   intro:SetPoint("RIGHT", updateButton, "LEFT", -10, 0)
   intro:SetWordWrap(true)
-  intro:SetText("The cheapest Merchant's Favor: a Waylaid Crate from the auction house, filled with its cheapest"
-    .. " bundle, then turned in at Three Corners (Redridge) or near the Crossroads (Barrens).")
+  intro:SetText("The cheapest Merchant's Favor: a Waylaid Crate plus its cheapest fill, turned in at Three Corners"
+    .. " or near the Crossroads.")
 
   local function RefreshUpdateButton()
     local _, overall = VS.Scan.GetProgress()

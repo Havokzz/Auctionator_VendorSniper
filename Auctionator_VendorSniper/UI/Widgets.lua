@@ -289,6 +289,82 @@ function UI.ClickToEdit(panel, text, opts)
   return control
 end
 
+-- A tab that holds several views, switched with buttons at the left of its top bar (Writs & Favor),
+-- so the row of tabs stays short. views = { { key, label, width, title, create(parent) } }; the
+-- view shown last is kept in VendorSniperDB[setting]. Each view's own top bar starts at parent.leftInset, right of
+-- the buttons. host.Show(key) shows a view.
+function UI.CreateViewHost(parent, frameName, views, setting)
+  local host = CreateFrame("Frame", frameName, parent)
+  UI.AnchorInAuctionHouse(host)
+  local x = 58 -- right of the character portrait in the auction house's top-left corner
+  for _, view in ipairs(views) do
+    local button = UI.FlatButton(host, view.label, view.width, 22)
+    button:SetPoint("TOPLEFT", x, -6)
+    -- a gold bar under the view that's shown
+    button.mark = button:CreateTexture(nil, "OVERLAY")
+    button.mark:SetColorTexture(1, 0.82, 0, 1)
+    button.mark:SetHeight(2)
+    button.mark:SetPoint("BOTTOMLEFT", 1, 1)
+    button.mark:SetPoint("BOTTOMRIGHT", -1, 1)
+    view.button = button
+    x = x + view.width + 4
+  end
+  host.leftInset = x + 10
+  for _, view in ipairs(views) do
+    view.panel = view.create(host)
+    view.panel:ClearAllPoints()
+    view.panel:SetAllPoints(host)
+  end
+
+  local function Title(view)
+    if host:IsVisible() and AuctionHouseFrame and AuctionHouseFrame.SetTitle then
+      AuctionHouseFrame:SetTitle(view.title)
+    end
+  end
+  function host.Show(key)
+    local shown = views[1]
+    for _, view in ipairs(views) do
+      if view.key == key then
+        shown = view
+      end
+    end
+    VendorSniperDB[setting] = shown.key
+    for _, view in ipairs(views) do
+      view.panel:SetShown(view == shown)
+      view.button.mark:SetShown(view == shown)
+    end
+    Title(shown)
+  end
+  for _, view in ipairs(views) do
+    view.button:SetFrameLevel(host:GetFrameLevel() + 50) -- above the views' own frames
+    view.button:SetScript("OnClick", function()
+      host.Show(view.key)
+      if PlaySound and SOUNDKIT then
+        PlaySound(SOUNDKIT.IG_CHARACTER_INFO_TAB)
+      end
+    end)
+  end
+  host:SetScript("OnShow", function()
+    host.Show(VendorSniperDB[setting])
+  end)
+  -- hidden themselves too, so views that recalculate while they're shown stop when another tab is
+  host:SetScript("OnHide", function()
+    for _, view in ipairs(views) do
+      view.panel:Hide()
+    end
+  end)
+  -- the title of the view that's shown (the tab row sets one for the whole tab, then calls this)
+  function host.RefreshTitle()
+    for _, view in ipairs(views) do
+      if view.key == VendorSniperDB[setting] then
+        Title(view)
+      end
+    end
+  end
+  host:Hide()
+  return host
+end
+
 -- "just now", "35 min ago", then only the hours ("16h ago"), then only the days ("2d ago").
 function UI.TimeAgo(seconds)
   if seconds < 60 then

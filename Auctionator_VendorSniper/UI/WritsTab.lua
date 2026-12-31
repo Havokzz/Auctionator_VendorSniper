@@ -223,11 +223,11 @@ function UI.CreateWritsTab(parent)
   end)
 
   local intro = UI.Text(panel, "GameFontHighlightSmall")
-  intro:SetPoint("TOPLEFT", 58, -6)
+  intro:SetPoint("TOPLEFT", parent.leftInset or 58, -6) -- right of the Writs/Merchant's Favor switch
   intro:SetPoint("RIGHT", updateButton, "LEFT", -10, 0)
   intro:SetWordWrap(true)
-  intro:SetText("The cheapest supply faction reputation from Craftsman's Writs: the order and its item, minus the"
-    .. " Coin Pouch. Each order counts once per character.")
+  intro:SetText("The cheapest supply faction reputation: the order and its item, minus the Coin Pouch. Each"
+    .. " order counts once per character.")
 
   local function RefreshUpdateButton()
     local _, overall = VS.Scan.GetProgress()

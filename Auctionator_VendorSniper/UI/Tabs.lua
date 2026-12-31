@@ -149,22 +149,36 @@ local VIEWS = {
   { key = "gear", label = "Gear", title = "Profiteer: Leveling Gear" },
   { key = "crafting", label = "Crafting", title = "Profiteer: Crafting Profits" },
   { key = "materials", label = "Mat Sniper", title = "Profiteer: Mat Sniper" },
-  { key = "favor", label = "Merchant's Favor", title = "Profiteer: Merchant's Favor" },
-  { key = "writs", label = "Writs", title = "Profiteer: Craftsman's Writs" },
+  { key = "supply", label = "Writs & Favor", title = "Profiteer: Writs & Favor" },
   { key = "darkmoon", label = "Darkmoon", title = "Profiteer: Darkmoon Faire Tickets" },
+}
+
+-- Views that live inside a tab (UI.CreateViewHost): their tab, and the setting that remembers which view it
+-- shows. Saved tabs from before they moved (VendorSniperDB.sniperView = "writs") open that view.
+local SUBVIEWS = {
+  favor = { "supply", "supplyView" },
+  writs = { "supply", "supplyView" },
 }
 
 local container -- the frame the auction house tab shows; holds the inner tabs and both panels
 local extraPanels = {} -- key -> function(parent, VS) returning a panel, from Profiteer_AddTab
 
--- For companion add-ons (the author's own tools): adds an inner tab after ours. view = { key, label, title };
--- create(parent, VS) builds and returns its panel, hidden, the first time the auction house opens. Must be
--- called before that, e.g. when the companion add-on loads (it should depend on this add-on).
+-- For companion add-ons (the author's own tools): adds an inner tab. view = { key, label, title, after = the key of
+-- the tab to put it next to (optional; else it goes last) }; create(parent, VS) builds and returns its panel, hidden,
+-- the first time the auction house opens. Must be called before that, e.g. when the companion add-on loads (it
+-- should depend on this add-on).
 function Profiteer_AddTab(view, create)
   if container or type(view) ~= "table" or type(create) ~= "function" or extraPanels[view.key] then
     return false
   end
-  VIEWS[#VIEWS + 1] = { key = view.key, label = view.label, title = view.title or ("Profiteer: " .. view.label) }
+  local place = #VIEWS + 1
+  for i, other in ipairs(VIEWS) do
+    if view.after and other.key == view.after then
+      place = i + 1
+    end
+  end
+  table.insert(VIEWS, place, { key = view.key, label = view.label,
+    title = view.title or ("Profiteer: " .. view.label) })
   extraPanels[view.key] = create
   return true
 end
@@ -182,6 +196,11 @@ end
 function UI.ShowSniperView(key)
   if not container then
     return
+  end
+  local inside = SUBVIEWS[key]
+  if inside then
+    VendorSniperDB[inside[2]] = key
+    key = inside[1]
   end
   local index = ViewIndex(key)
   VendorSniperDB.sniperView = VIEWS[index].key
@@ -201,6 +220,9 @@ function UI.ShowSniperView(key)
   end
   if container:IsShown() and AuctionHouseFrame.SetTitle then
     AuctionHouseFrame:SetTitle(VIEWS[index].title)
+    if VIEWS[index].key == "supply" then
+      container.panels.supply.RefreshTitle() -- the name of the view inside it
+    end
   end
 end
 
@@ -255,8 +277,12 @@ local function CreateContainer()
     gear = UI.CreateGearTab(container),
     crafting = UI.CreateCraftingTab(container),
     materials = UI.CreateMaterialsTab(container),
-    favor = UI.CreateFavorTab(container),
-    writs = UI.CreateWritsTab(container),
+    supply = UI.CreateViewHost(container, "ProfiteerSupplyHost", {
+      { key = "writs", label = "Writs", width = 56, title = "Profiteer: Craftsman's Writs",
+        create = UI.CreateWritsTab },
+      { key = "favor", label = "Merchant's Favor", width = 112, title = "Profiteer: Merchant's Favor",
+        create = UI.CreateFavorTab },
+    }, "supplyView"),
     darkmoon = UI.CreateDarkmoonTab(container),
   }
   for key, create in pairs(extraPanels) do
