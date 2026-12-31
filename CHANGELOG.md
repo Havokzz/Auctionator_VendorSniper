@@ -5,6 +5,9 @@
 - Vendor Deals: disenchant deals show while the scan runs (a ~ marks an estimate), and no longer vanish in a rescan.
 - Crafting tab: enchants are listed too, at the bottom, so you can buy their materials. Open the Enchanting window once.
 - Crafting tab: item names have more room.
+- Crafting tab: Check prices replaces Search under an opened craft. It updates its prices without leaving the tab.
+- Fixed: Buy missing could say it was done when nothing was bought. It now says what it didn't buy and why.
+- Fixed: Buy missing skipped materials as too dear when its price for them was out of date. It now looks it up first.
 
 ## 2.17.0
 

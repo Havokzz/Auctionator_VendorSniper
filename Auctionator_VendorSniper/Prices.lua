@@ -62,6 +62,107 @@ searchEvents:SetScript("OnEvent", function(_, event)
   end)
 end)
 
+-- Looking up a few items' prices now (the Crafting tab's Check prices): a browse search for each one's name, as
+-- Auctionator saves the prices any browse search finds. One at a time, about a second each. LOOK_UP_CHANGED fires with
+-- every step, and LOOK_UP_DONE (the names of those nobody sells, whose last price stays) after the last.
+local LOOK_UP_TIMEOUT = 5  -- seconds to wait for one item's results
+local SAVE_SECONDS = 0.4   -- for Auctionator to save them
+local LOOK_UP_RETRY = 0.25 -- while the auction house isn't ready for the next search
+local lookUp -- { ids, index, tries, waiting, missing }
+
+function Prices.StopLookUp()
+  if lookUp then
+    lookUp = nil
+    VS.Fire("LOOK_UP_CHANGED")
+  end
+end
+
+-- Which item is being looked up, of how many; nil when nothing is.
+function Prices.LookingUp()
+  if lookUp then
+    return lookUp.index, #lookUp.ids
+  end
+end
+
+local function LookUpNext(run)
+  if lookUp ~= run then
+    return
+  end
+  run.index, run.tries, run.waiting = run.index + 1, 0, false
+  if run.index > #run.ids then
+    lookUp = nil
+    VS.Fire("LOOK_UP_CHANGED")
+    VS.Fire("PRICES_UPDATED")
+    VS.Fire("LOOK_UP_DONE", run.missing)
+    return
+  end
+  VS.Fire("LOOK_UP_CHANGED")
+  local index = run.index
+  local function Send()
+    if lookUp ~= run or run.index ~= index then
+      return
+    elseif not (AuctionHouseFrame and AuctionHouseFrame:IsShown()) or VS.Scan.IsReceiving() then
+      Prices.StopLookUp() -- (a scan: a search now would break it, and it brings the prices anyway)
+      return
+    end
+    local name = C_Item.GetItemInfo(run.ids[index])
+    if not name then
+      C_Item.RequestLoadItemDataByID(run.ids[index])
+      run.tries = run.tries + 1
+      if run.tries > LOOK_UP_TIMEOUT / LOOK_UP_RETRY then
+        LookUpNext(run)
+        return
+      end
+    end
+    if not name or not C_AuctionHouse.IsThrottledMessageSystemReady() then
+      C_Timer.After(LOOK_UP_RETRY, Send)
+      return
+    end
+    run.waiting = true
+    C_AuctionHouse.SendBrowseQuery({ searchString = name, sorts = {}, filters = {}, itemClassFilters = {} })
+    C_Timer.After(LOOK_UP_TIMEOUT, function()
+      if run.index == index and run.waiting then
+        LookUpNext(run)
+      end
+    end)
+  end
+  Send()
+end
+
+-- Returns false and why when it can't start.
+function Prices.LookUp(itemIDs)
+  if not (AuctionHouseFrame and AuctionHouseFrame:IsShown()) then
+    return false, "open the auction house first"
+  elseif VS.Scan.IsReceiving() then
+    return false, "a scan is running, which brings the prices too"
+  elseif #itemIDs == 0 then
+    return false, "its materials come from a vendor"
+  end
+  lookUp = { ids = itemIDs, index = 0, missing = {} }
+  LookUpNext(lookUp)
+  return true
+end
+
+local lookUpEvents = CreateFrame("Frame")
+VS.SafeRegister(lookUpEvents, "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+VS.SafeRegister(lookUpEvents, "AUCTION_HOUSE_CLOSED")
+lookUpEvents:SetScript("OnEvent", function(_, event)
+  local run = lookUp
+  if event == "AUCTION_HOUSE_CLOSED" then
+    Prices.StopLookUp()
+  elseif run and run.waiting then
+    run.waiting = false
+    local itemID, found = run.ids[run.index], false
+    for _, result in ipairs(C_AuctionHouse.GetBrowseResults()) do
+      found = found or (result.itemKey and result.itemKey.itemID == itemID and (result.totalQuantity or 0) > 0)
+    end
+    if not found then
+      run.missing[#run.missing + 1] = C_Item.GetItemInfo(itemID) or ("item " .. itemID)
+    end
+    C_Timer.After(SAVE_SECONDS, function() LookUpNext(run) end)
+  end
+end)
+
 -- Auctionator's latest auction house price per unit, or nil.
 function Prices.Auction(itemID)
   return CallAPI("GetAuctionPriceByItemID", itemID)

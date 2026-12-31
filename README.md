@@ -62,7 +62,7 @@ Lists your recipes by profit, or by any column you click: material cost (from th
 
 - **Update prices** searches every product and material again.
 - **Click a recipe** to open it: a line for each material with how many your crafts need, how many you have in your bags and bank, how many to buy and what they cost. Set how many you want to craft with the **Crafts** box.
-- **Buy missing** buys what you're short of, one material at a time (a click to buy, a click to confirm the quoted price), never more than 20% over Auctionator's price. Untick a material to leave it out; vendor materials are left for a vendor. **Search** opens the recipe and its materials in Auctionator's Shopping tab.
+- **Buy missing** buys what you're short of, one material at a time (a click to buy, a click to confirm the quoted price), never more than 20% over today's price. A price that isn't from today is looked up first. Untick a material to leave it out; vendor materials are left for a vendor. **Check prices** looks up today's price of just this craft and its materials.
 - **Enchants** are listed after everything else, whatever the order, since they can't be sold: open one to buy its materials.
 - **Search** finds a craft by its name or its recipe's name, so "transmute" lists all your transmutes.
 - A recipe **on cooldown**, like Mooncloth or a transmute, has a clock before its name, and **In bags** shows how long until you can craft it again. You can still buy its materials.

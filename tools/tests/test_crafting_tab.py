@@ -277,4 +277,27 @@ c.check(L("Search('agility')").split(", ")[0] == E, "the search box finds it")
 X('Search(""); VS.SetSetting("craftGroup", true); RunTimers()')
 c.check("[Enchanting 3], Zinc Rod, Enchant" in L("List()"), "by profession: under Enchanting, after what can be sold")
 c.check(L("#ERRORS") == 0, f"no errors ({L('ERRORS[1]')})")
+
+# Buy missing didn't get everything: the tab says so, and stays ready to try again
+X("""VS.SetSetting("craftGroup", false); RunTimers(); Search("agility")
+if not Named("mat") and #ROWS == 1 then Click("Enchant Bracer - Minor Agility") end
+function Kinds() local out = {} for _, r in ipairs(ROWS) do out[#out + 1] = r.kind or "craft" end return table.concat(out, " ") end
+function Note(kind) for _, r in ipairs(ROWS) do if r.kind == kind then local row = CreateFrame("Button")
+  rawset(row, "vsBuilt", false); INIT(row, r); return row end end end
+VS.Fire("CRAFT_BUY_DONE", { { itemID = 151, name = "Mat151", why = "costs over 5s" } })""")
+c.check(L("Kinds()") == "craft notbought mathead mat", f"a red line above the materials ({L('Kinds()')})")
+note = L('rawget(Note("notbought").note, "__text")')
+c.check("Not bought:" in note and "Mat151 (costs over 5s)" in note, "it names what wasn't bought and why")
+c.check(L("(function() for _, r in ipairs(ROWS) do if r.kind == 'mat' then return r.need end end end)()") == 1,
+        "the crafts stay as they were, so Buy missing can be pressed again")
+X('local row = Note("notbought"); row.__scripts.OnEnter(row)')
+c.check("It has gone up since then" in " ".join(L("TT.lines").values()), "its tooltip says how to get past an old price")
+X('VS.Fire("CRAFT_BUY_DONE", { { itemID = 151, name = "Mat151", why = "no gold was spent", unclear = true } })')
+c.check("(left out)" in L('rawget(Note("mat").name, "__text")'), "one that may have been bought after all is unticked")
+X('Click("Enchant Bracer - Minor Agility"); Click("Enchant Bracer - Minor Agility")')
+c.check("notbought" not in L("Kinds()"), "opening the recipe again: the line is gone")
+X('VS.Fire("CRAFT_BUY_DONE", {})')
+c.check("notbought" not in L("Kinds()") and L("(function() for _, r in ipairs(ROWS) do if r.kind == 'mat' then return r.need end end end)()") == 0,
+        "everything bought: no line, and crafts back to 0 as before")
+c.check(L("#ERRORS") == 0, f"no errors ({L('ERRORS[1]')})")
 c.done()
