@@ -52,7 +52,7 @@ local function ShowRowTooltip(row)
       Money(data.unit), 1, 1, 1, 1, 1, 1)
     GameTooltip:AddDoubleLine("Per turn-in", Money(data.perTurnIn), 1, 1, 1, 1, 1, 1)
     GameTooltip:AddDoubleLine("Per ticket", Money(math.floor(data.perTicket + 0.5)), 1, 0.82, 0, 1, 1, 1)
-    GameTooltip:AddLine("Estimate at the lowest price: buying many takes the dearer listings too.", 0.6, 0.6, 0.6,
+    GameTooltip:AddLine("Estimate at the lowest price: buying many takes more expensive listings too.", 0.6, 0.6, 0.6,
       true)
   else
     GameTooltip:AddLine(data.noneListed and "None listed right now." or "No price data: press Update prices.", 1,
@@ -220,7 +220,7 @@ function UI.CreateDarkmoonTab(parent)
     GameTooltip:SetText("Update prices")
     GameTooltip:AddLine("Searches just the Darkmoon turn-in items (about a second each, not a whole scan). The"
       .. " table then shows each one's cheapest listing, and the plan is priced from everything listed, so big"
-      .. " buys count the dearer listings too and never more than is on sale.", 1, 1, 1, true)
+      .. " buys count the more expensive listings too and never more than is on sale.", 1, 1, 1, true)
     local age = Darkmoon.ListingsAge()
     if age then
       GameTooltip:AddLine("Last checked " .. UI.TimeAgo(time() - age) .. ".", 0.6, 0.8, 1)
