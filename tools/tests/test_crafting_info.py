@@ -114,13 +114,13 @@ def fresh(with_auctionator=True):
     return lua
 
 
-SALES = "<blue>AH: |r<white>787453c|r\n<coin>Vendor: |r<grey>5000c|r\n<purple>DE: |r<grey>60000c|r"
+SALES = "<blue>AH: |r|cff40ff40787453c|r\n<coin>Vendor: |r<grey>5000c|r\n<purple>DE: |r<grey>60000c|r"
 lua = fresh()
 L = lua.eval
 lua.execute("AF:UpdateTotal()")
 c.check(L("AF.Total:GetText()") == "To Craft: 752712c\nProfit: 34741c\n" + SALES
         + "\n<gold>Sell rate: |r<white><green>64%|r (16 of 25 sold)|r",
-        "Auctionator's lines showing: what each way of selling pays and Sell rate added after them, the best in white")
+        "Auctionator's lines showing: what each way of selling pays and Sell rate added after them, the best in green")
 c.check(L("AF:GetHeight()") == 96, "its frame grows by four lines (16 each)")
 c.check(L("OwnText()") is None, "Profiteer's own block stays hidden")
 
@@ -144,10 +144,10 @@ c.check(L("OwnText()") is not None and L("OwnText()").count("\n") == 5,
         "no Auctionator frame at all: Profiteer's own six lines")
 lua.execute("EVAL = { output = 1, cost = 5000, unpriced = 0, profit = 1000, via = 'disenchant',"
             " sales = { vendor = 300, disenchant = 6000 } }; Pick(RECIPE)")
-c.check("<blue>AH: |r<grey>?|r\n<coin>Vendor: |r<grey>300c|r\n<purple>DE: |r<white>6000c|r" in L("OwnText()"),
-        "disenchanting pays best: it's the white one; no auction price yet: a ?")
+c.check("<blue>AH: |r<grey>?|r\n<coin>Vendor: |r<grey>300c|r\n<purple>DE: |r|cff40ff406000c|r" in L("OwnText()"),
+        "disenchanting pays best: it's the green one; no auction price yet: a ?")
 lua.execute("BIND = 1; EVAL.via, EVAL.sales = 'vendor', { vendor = 300 }; Pick(RECIPE)")
-c.check("AH: " not in L("OwnText()") and "DE: " not in L("OwnText()") and "<coin>Vendor: |r<white>300c|r" in L("OwnText()"),
+c.check("AH: " not in L("OwnText()") and "DE: " not in L("OwnText()") and "<coin>Vendor: |r|cff40ff40300c|r" in L("OwnText()"),
         "it binds when crafted and this character can't disenchant: only the vendor")
 lua.execute("BIND = 0")
 lua.execute("EVAL = { output = 1, cost = 5000, unpriced = 1, profit = nil, sales = {} }; Pick(RECIPE)")
@@ -155,6 +155,10 @@ c.check("To Craft: |r<white>5000c +?|r" in L("OwnText()") and "Profit: |r<white>
         "a material with no price: To Craft '+?', Profit '?'")
 lua.execute("EVAL = { output = 1, cost = 5000, unpriced = 0, profit = -1200, via = 'AH', sales = { AH = 3800 } }; Pick(RECIPE)")
 c.check("Profit: |r<white><red>-1200c|r|r" in L("OwnText()"), "a loss shows in red with a minus")
+c.check("<blue>AH: |r<red>3800c|r" in L("OwnText()"), "and the best way to sell is red too")
+lua.execute("EVAL.unpriced, EVAL.profit = 1, nil; Pick(RECIPE)")
+c.check("<blue>AH: |r<white>3800c|r" in L("OwnText()"), "a material with no price: the best is white, neither")
+lua.execute("EVAL.unpriced, EVAL.profit = 0, -1200")
 lua.execute("RECIPES[300] = { reagents = { { itemID = 1, quantity = 1 } } }; Pick({ recipeID = 300, name = 'Enchant' })")
 c.check(L("OwnText()") == "<gold>To Craft: |r<white>5000c|r", "an enchant (no item made): To Craft only")
 lua.execute("SETTINGS.sellRateTooltip = false; Pick({ recipeID = 100, name = 'Arcanite Rod' })")
@@ -182,7 +186,7 @@ c.check([row("AH", 500), row("vendor", 40), row("disenchant", 900)]
         == ["<blue>+500c|r", "<coin>+40c|r", "<purple>+900c|r"], "the recipe list: a profit in the colour of the best way to sell")
 c.check(row("disenchant", -70) == "|cffff5050-70c|r", "a loss stays red")
 L = lua.eval
-c.check("<purple>DE: |r<white>60000c|r" in L("AF.Total:GetText()"), "new prices refresh the picked recipe's lines too")
+c.check("<purple>DE: |r<red>60000c|r" in L("AF.Total:GetText()"), "new prices refresh the picked recipe's lines too")
 lua.execute("SETTINGS.professionProfits, SETTINGS.sellRateTooltip = false, false; LISTEN.SETTINGS_CHANGED('professionProfits'); RunTimers()")
 c.check(L("ROW.vsProfit:GetText()") == "" and L("AF.Total:GetText()") == "To Craft: 752712c\nProfit: 34741c"
         and L("AF:GetHeight()") == 32, "turned off: the profit and the lines go at once")

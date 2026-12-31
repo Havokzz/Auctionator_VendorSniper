@@ -218,15 +218,25 @@ local function Money(copper)
   return GetMoneyString(math.max(0, math.floor(copper + 0.5)), true)
 end
 
--- "AH: 7s 60c", "Vendor: 3s", "DE: 15s 90c": what one craft sells for each way, after the auction house's cut, the
--- best in white. A way that isn't possible is left out; an auction price that isn't known yet is a "?".
+local PROFIT = "|cff40ff40"
+
+-- "AH: 7s 60c", "Vendor: 3s", "DE: 15s 90c": what one craft sells for each way, after the auction house's cut. The
+-- best is green when it makes a profit and red when it's a loss (white: a material has no price), the rest grey.
+-- A way that isn't possible is left out; an auction price that isn't known yet is a "?".
 local function AddSaleLines(lines, row)
+  local function Best(text)
+    if row.profit and row.profit >= 0 then
+      return PROFIT .. text .. "|r"
+    end
+    return (row.profit and RED_FONT_COLOR or WHITE_FONT_COLOR):WrapTextInColorCode(text)
+  end
   for _, sale in ipairs(SALES) do
     local way, label = sale[1], sale[2]
     local value = row.sales[way]
     if value or (way == "AH" and select(14, C_Item.GetItemInfo(row.output)) ~= BIND_ON_PICKUP) then
+      local text = value and Money(value) or "?"
       lines[#lines + 1] = Crafting.SALE_COLORS[way] .. label .. "|r"
-        .. (way == row.via and WHITE_FONT_COLOR or GRAY_FONT_COLOR):WrapTextInColorCode(value and Money(value) or "?")
+        .. (way == row.via and Best(text) or GRAY_FONT_COLOR:WrapTextInColorCode(text))
     end
   end
 end
