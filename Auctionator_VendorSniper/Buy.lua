@@ -7,7 +7,9 @@ local _, VS = ...
 -- calls. Searches need no click and run on their own.
 --
 -- Flow for the current deal (the selected row, or the top one):
---   SEARCHING   live search for the item, to get real auctions and today's prices
+--   SEARCHING   live search for the item, to get real auctions and today's prices. A disenchant deal whose value is
+--               an estimate (deal.unsure, see Scan.lua) has those materials looked up first, one by one; it's only
+--               offered when it's still a deal at their real prices
 --   READY       the next purchase is known; the button says what it buys
 --     gear:        click -> PlaceBid(auctionID, buyout) -> PURCHASING
 --     stackables:  click -> StartCommoditiesPurchase -> QUOTING -> server quotes a total ->
@@ -40,10 +42,12 @@ local pending   -- the item auction a PlaceBid is waiting on
 local moneyBefore -- GetMoney() when the purchase was sent: money leaving is the surest sign it went through
 local attempts = 0 -- searches sent for the current target without an answer
 local throttledSince
+local checking -- itemID of the disenchant material being looked up for the target, or nil
 local token = 0 -- every state change invalidates the timers of the previous state
 local active = false
 local useBuyTab = false -- set once the game blocks our gear purchase: hand gear over to Blizzard's Buy tab
 local skipped = {} -- itemID -> true, deals skipped this session
+local unchecked = {} -- itemID -> true: no answer about its materials, so it's passed over while they're estimates
 local picked = false -- the target is a row the player clicked (kept even when it isn't the best deal)
 local gone = {}    -- auctionID -> true: the server said it's gone, though searches may still list it for a while
 local sent = {}    -- item purchases sent and not confirmed yet (see RecordItem)
@@ -118,7 +122,7 @@ local Search -- defined below
 local tooExpensive = {}
 
 local function Eligible(deal, budget)
-  return not skipped[deal.itemID] and (deal.price or 0) <= budget
+  return not skipped[deal.itemID] and not (deal.unsure and unchecked[deal.itemID]) and (deal.price or 0) <= budget
     and not (tooExpensive[deal.itemID] and budget <= tooExpensive[deal.itemID])
 end
 
@@ -253,11 +257,49 @@ local function NoResults()
   DealGone("it's no longer on the auction house")
 end
 
+-- A material of the current deal was looked up: its cheapest price, or nil when none is on sale. The scan values
+-- its deals again with that; when this one is still a deal, the next material or the item itself is searched.
+local function MaterialFound(price)
+  VS.Debug("buy: material %d costs %s", checking, price and VS.FormatMoney(price) or "nothing (none on sale)")
+  local position = Position(target)
+  local itemID = checking
+  checking, attempts = nil, 0
+  removing = true -- the list changes; what to do about it is decided here (see ListChanged)
+  VS.Scan.MaterialChecked(itemID, price)
+  removing = false
+  if not Position(target) then
+    if picked then
+      VS.Print("%s: disenchanting it isn't worth it at its materials' current prices - removed from the list.",
+        target.link or target.name)
+      NextAt(position)
+    else
+      Next()
+    end
+  elseif not picked and Best() ~= target then
+    Next() -- another deal is better at today's prices
+  else
+    Search()
+  end
+end
+
+-- No answer about a material: the deal can't be trusted, so it's passed over (clicking its row tries again).
+local function MaterialUnknown()
+  if picked then
+    VS.Print("%s: couldn't check its materials' prices. Click it to try again.", target.link or target.name)
+  end
+  local position = Position(target)
+  checking = nil
+  unchecked[target.itemID] = true
+  NextAt(position)
+end
+
 -- The search went unanswered: send it again a few times before giving up on the item.
 local function SearchTimedOut()
   if attempts < SEARCH_ATTEMPTS then
     VS.Debug("buy: no answer to search %d, sending it again", attempts)
     Search()
+  elseif checking then
+    MaterialUnknown()
   else
     NoResults()
   end
@@ -286,6 +328,13 @@ function Search()
   end
   throttledSince = nil
   attempts = attempts + 1
+  checking = target.unsure and target.unsure[1] or nil
+  if checking then
+    VS.Debug("buy: search %d for material %d of %s", attempts, checking, target.name or target.itemID)
+    C_AuctionHouse.SendSearchQuery(C_AuctionHouse.MakeItemKey(checking), {}, true)
+    After(SEARCH_TIMEOUT, SearchTimedOut)
+    return
+  end
   target.searchKey = target.searchKey or target.itemKey or C_AuctionHouse.MakeItemKey(target.itemID)
   local sorts = {}
   if not target.stackable then
@@ -621,7 +670,7 @@ end
 -- Works on a specific deal (a clicked row).
 function Buy.Select(deal)
   CancelQuote()
-  skipped[deal.itemID] = nil
+  skipped[deal.itemID], unchecked[deal.itemID] = nil, nil
   target, offer, quote, pending = deal, nil, nil, nil
   picked = true
   attempts, throttledSince = 0, nil -- searches sent for the previous deal don't count against this one
@@ -841,7 +890,16 @@ events:SetScript("OnEvent", function(_, event, ...)
 
   if event == "COMMODITY_SEARCH_RESULTS_UPDATED" then
     local itemID = ...
-    if state ~= Buy.SEARCHING or itemID ~= target.itemID then
+    if state == Buy.SEARCHING and checking and itemID == checking then
+      if C_AuctionHouse.GetNumCommoditySearchResults(itemID) > 0 then
+        MaterialFound(C_AuctionHouse.GetCommoditySearchResultInfo(itemID, 1).unitPrice)
+      elseif C_AuctionHouse.HasFullCommoditySearchResults
+        and C_AuctionHouse.HasFullCommoditySearchResults(itemID) then
+        MaterialFound(nil)
+      end
+      return
+    end
+    if state ~= Buy.SEARCHING or checking or itemID ~= target.itemID then
       return
     end
     -- the event also fires while a search restarts with no rows yet; wait for the real ones
@@ -856,7 +914,7 @@ events:SetScript("OnEvent", function(_, event, ...)
 
   elseif event == "ITEM_SEARCH_RESULTS_UPDATED" then
     local itemKey = ...
-    if state ~= Buy.SEARCHING or not itemKey or itemKey.itemID ~= target.itemID then
+    if state ~= Buy.SEARCHING or checking or not itemKey or itemKey.itemID ~= target.itemID then
       return
     end
     if C_AuctionHouse.GetNumItemSearchResults(itemKey) == 0 then

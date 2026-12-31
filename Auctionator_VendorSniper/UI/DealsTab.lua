@@ -100,7 +100,11 @@ local function ShowRowTooltip(row)
   GameTooltip:AddLine(("Vendor sell price: %s each"):format(VS.FormatMoney(deal.sellPrice)), 1, 1, 1)
   if deal.via == "disenchant" then
     GameTooltip:AddLine(("Disenchant value: %s each, after the 5%% auction house cut (used here)"):format(
-      VS.FormatMoney(deal.value)), 1, 1, 1)
+      (deal.unsure and "~" or "") .. VS.FormatMoney(deal.value)), 1, 1, 1)
+    if deal.unsure then
+      GameTooltip:AddLine("~ An estimate: this scan hasn't reached all of its materials yet. They're checked before"
+        .. " you can buy it.", 1, 0.82, 0, true)
+    end
   end
   GameTooltip:AddLine(("Cheapest on the auction house: %s each"):format(VS.FormatMoney(deal.price)), 1, 1, 1)
   if deal.totalProfit then
@@ -170,7 +174,9 @@ local function InitRow(row, deal)
   row.name:SetText(deal.link or deal.name)
   row.onSale:SetText(deal.onSale)
   row.price:SetText(UI.ListMoney(deal.price))
-  row.value:SetText(UI.ListMoney(deal.value) .. (deal.via == "disenchant" and " |cffa335eeDE|r" or ""))
+  -- "~": its materials' prices are from before this scan (deal.unsure)
+  local worth = (deal.unsure and (GREY .. "~|r") or "") .. UI.ListMoney(deal.value)
+  row.value:SetText(worth .. (deal.via == "disenchant" and " |cffa335eeDE|r" or ""))
   row.profit:SetText("|cff40ff40" .. UI.ListMoney(deal.profit) .. "|r")
   row.risk:SetText(deal.risk and RiskText(deal.risk) or (GREY .. "-|r"))
   -- known once the item has been checked: what one click buys

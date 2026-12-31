@@ -62,7 +62,7 @@ function VS.Debug() end
 function VS.SafeRegister(f, e) f:RegisterEvent(e) end
 SELL = { [1] = 50, [2] = 40, [3] = 30, [4] = 60 }
 VS.ItemData = { LoadMany = function(list, t, cb) cb(0); return {} end, GetProgress = function() return 0, 0 end }
-VS.Prices = { Auction = function() return MATPRICE end }
+VS.Prices = { Auction = function() return MATPRICE end, AgeDays = function() return MATPRICE and 0 end }
 VS.ItemData.GetSellInfo = function(item) local i = INFO[tonumber(item)] or { [8] = 20, [11] = 10 }; return i[11], i[8] end
 VS.AutoSell = { VendorsRefuse = function() return false end }
 """)

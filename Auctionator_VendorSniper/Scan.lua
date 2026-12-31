@@ -157,7 +157,7 @@ local function BeginScanning(by, newDriver, awaiting)
   awaitingQuery = awaiting
   startedAt, lastPageAt, lastNudgeAt = GetTime(), GetTime(), 0
   ListenWhileScanning(true)
-  live = NewScan()
+  live = NewScan(true)
   finishing = nil
   VS.dealsStoppedAt = nil
   if VS.dealsByItem and next(VS.dealsByItem) then
@@ -331,20 +331,58 @@ local function Remember(itemID)
   return known
 end
 
-NewScan = function()
+-- Prices of disenchant materials while a scan runs -------------------------------------------------
+--
+-- Gear often arrives before the materials it disenchants into. Until a material's own result arrives, its price from
+-- before counts, as an estimate: the deal shows at once (with a "~"), is corrected as soon as the real price is in,
+-- and isn't offered for buying before Buy.lua has looked the material up (deal.unsure lists the ones to look up).
+local LOOKED_UP_SECONDS = 300      -- how long a price that Buy.lua looked up counts as today's
+local ESTIMATE_DAYS = 3            -- older prices than this aren't used
+local lookedUp = {} -- itemID -> { price = copper or nil (none on sale), at = GetTime() }
+
+-- A material's price from before the running scan, or nil.
+local function EstimatedPrice(itemID)
+  local old = lookedUp[itemID]
+  local scan = lastScan and lastScan.items[itemID] and lastScan or nil
+  if old and old.price and (not scan or old.at >= scan.startedAt) then
+    return old.price
+  elseif scan and GetTime() - scan.startedAt < ESTIMATE_DAYS * 86400 then
+    return scan.items[itemID].price
+  end
+  local days = VS.Prices and VS.Prices.AgeDays(itemID)
+  return days and days <= ESTIMATE_DAYS and VS.Prices.Auction(itemID) or nil
+end
+
+-- partial: its pages are still arriving (or it was stopped), so prices can be missing that are on the way.
+NewScan = function(partial)
   local scan = {
+    partial = partial,
+    gearBy = {},  -- material itemID -> { [itemID of gear that disenchants into it] = true }, while partial
     items = {},   -- itemID -> { itemKey, price = cheapest per unit, onSale }
     order = {},   -- itemIDs in first-seen order
     waiting = {}, -- itemID -> true while its vendor price loads
     deals = {},   -- itemID -> deal
     startedAt = startedAt,
   }
+  local estimates = {} -- itemID -> its price from before this scan, or false
   -- Disenchant materials are priced from this scan's own results, not Auctionator's saved prices:
-  -- Auctionator only saves the new prices after the scan ends, so until then it has older ones. A
-  -- material that isn't on sale (or hasn't arrived yet) counts as unpriced, so a value is never too high.
+  -- Auctionator only saves the new prices after the scan ends, so until then it has older ones. One looked up
+  -- since the scan started is newer still. Returns the price, and true when it's only an estimate (see above).
+  -- In a complete scan, a material that isn't on sale counts as unpriced, so a value is never too high.
   function scan.priceOf(itemID)
-    local item = scan.items[itemID]
-    return item and item.price or nil
+    local item, looked = scan.items[itemID], lookedUp[itemID]
+    if looked and (looked.at >= scan.startedAt or (not item and GetTime() - looked.at < LOOKED_UP_SECONDS)) then
+      return looked.price
+    elseif item then
+      return item.price
+    elseif scan.partial then
+      local price = estimates[itemID]
+      if price == nil then -- asked once per scan: a page can hold hundreds of items made of the same few
+        price = EstimatedPrice(itemID) or false
+        estimates[itemID] = price
+      end
+      return price or nil, price ~= false
+    end
   end
   return scan
 end
@@ -395,6 +433,12 @@ local function CheckItem(scan, itemID, minProfit)
     return false
   end
   local sellPrice, maxStack, materials = fact.sellPrice, fact.maxStack, fact.materials
+  if scan.partial and materials and VS.GetSetting("dealSource") ~= "vendor" then
+    for _, material in ipairs(materials) do
+      scan.gearBy[material[1]] = scan.gearBy[material[1]] or {}
+      scan.gearBy[material[1]][itemID] = true
+    end
+  end
   local value, via = VS.Disenchant.WorthOf(sellPrice, materials, scan.priceOf)
   local item = scan.items[itemID]
   -- every possible disenchant result: gives the risk of a loss. Above the "Max disenchant risk" option, the
@@ -439,6 +483,15 @@ local function CheckItem(scan, itemID, minProfit)
     deal.buyUnits, deal.totalProfit = nil, nil -- from a check at another price or value: out of date
   end
   deal.value, deal.via = value, via    -- what one is worth, and how ("vendor" / "disenchant")
+  deal.scan = scan
+  deal.unsure = nil                    -- disenchant deals: the materials whose price is only an estimate, or nil
+  for _, material in ipairs(via == "disenchant" and materials or {}) do
+    local _, estimate = scan.priceOf(material[1])
+    if estimate then
+      deal.unsure = deal.unsure or {}
+      table.insert(deal.unsure, material[1])
+    end
+  end
   deal.price = item.price              -- cheapest price per item
   deal.onSale = item.onSale            -- items on sale in all, at any price
   deal.profit = value - item.price     -- per item, at the cheapest price
@@ -521,11 +574,47 @@ local function PublishSoon(id)
   end)
 end
 
+-- Checks gear again whose materials just got their real price, a little per frame: a material can be in thousands.
+local recheck, rechecking = {}, false -- itemIDs waiting, in order
+local function Recheck(id)
+  rechecking = id == scanId and live ~= nil and #recheck > 0
+  if not rechecking then
+    recheck = {}
+    return
+  end
+  local minProfit = math.max(1, VS.GetSetting("minItemProfit"))
+  local deadline = debugprofilestop() + SLICE_MS
+  repeat
+    local itemID = table.remove(recheck)
+    if live.items[itemID] then
+      CheckItem(live, itemID, minProfit)
+    end
+  until #recheck == 0 or debugprofilestop() > deadline
+  PublishSoon(id)
+  C_Timer.After(0, function() Recheck(id) end)
+end
+
+local function RecheckGear(materialID)
+  for itemID in pairs(live.gearBy[materialID] or {}) do
+    if live.items[itemID] then
+      recheck[#recheck + 1] = itemID
+    end
+  end
+  if #recheck > 0 and not rechecking then
+    rechecking = true
+    local id = scanId
+    C_Timer.After(0, function() Recheck(id) end)
+  end
+end
+
 -- A page of results arrived while scanning.
 local function AddPage(results)
   local minProfit = math.max(1, VS.GetSetting("minItemProfit"))
   for _, result in ipairs(results) do
     local itemID = AddResult(live, result)
+    if itemID and live.gearBy[itemID] then
+      RecheckGear(itemID)
+    end
     if itemID and not live.waiting[itemID] and not CheckItem(live, itemID, minProfit) then
       live.waiting[itemID] = true
       C_Item.RequestLoadItemDataByID(itemID)
@@ -635,9 +724,38 @@ function Scan.RemoveDeal(deal)
   end
 end
 
+-- Buy.lua looked up a material's cheapest price (nil: none on sale), so deals that counted on an estimate can be
+-- bought, or turn out to be none. Returns once the list is up to date; what isn't in the list yet follows.
+function Scan.MaterialChecked(itemID, price)
+  lookedUp[itemID] = { price = price, at = GetTime() }
+  local minProfit = math.max(1, VS.GetSetting("minItemProfit"))
+  for gearID, deal in pairs(VS.dealsByItem or {}) do
+    local uses = false
+    for _, material in ipairs(deal.scan and deal.materials or {}) do
+      uses = uses or material[1] == itemID
+    end
+    if uses and deal.scan.items[gearID] and CheckItem(deal.scan, gearID, minProfit)
+      and deal.scan.deals[gearID] ~= deal then
+      VS.dealsByItem[gearID] = nil
+      if previous then
+        previous[gearID] = nil
+      end
+    end
+  end
+  VS.deals = {}
+  for _, deal in pairs(VS.dealsByItem or {}) do
+    VS.deals[#VS.deals + 1] = deal
+  end
+  SortDeals(VS.deals)
+  if live then
+    RecheckGear(itemID)
+  end
+  VS.Fire("DEALS_CHANGED")
+end
+
 -- Stops a scan while its pages arrive (later steps take about a second and can't be stopped). The deals
 -- found so far stay: a material is a single result, so a material price that arrived is final, and one
--- that didn't counts as unpriced, which only lowers a disenchant value. The Buy flow checks every deal live.
+-- that didn't stays an estimate, looked up before buying. The Buy flow checks every deal live.
 function Scan.Stop()
   if state ~= Scan.SCANNING then
     return false
@@ -679,9 +797,11 @@ end
 
 -- The buy flow checked the item live: its price is newer than the scan's, so a recheck keeps it.
 function Scan.UpdateDeal(deal)
-  local item = lastScan and lastScan.items[deal.itemID]
-  if item and deal.price then
-    item.price = deal.price
+  for _, scan in ipairs({ lastScan or {}, deal.scan or {} }) do
+    local item = scan.items and scan.items[deal.itemID]
+    if item and deal.price then
+      item.price = deal.price
+    end
   end
   SortDeals(VS.deals)
   VS.Fire("DEALS_CHANGED")
@@ -763,7 +883,7 @@ events:SetScript("OnEvent", function(_, event, ...)
       local results = C_AuctionHouse.GetBrowseResults()
       done = #results
       local deals = live.deals
-      live = NewScan()
+      live = NewScan(true)
       live.deals = deals
       AddPage(results)
     end
