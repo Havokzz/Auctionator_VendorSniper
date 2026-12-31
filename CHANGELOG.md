@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 2.17.0
+
+Happy New Year! Thank you all for your ideas and bug reports in 2026.
 
 - Merchant's Favor and Writs now share one tab, Writs & Favor, with a switch at the top.
 - Profession window: under a recipe, the best way to sell is green for a profit and red for a loss.
