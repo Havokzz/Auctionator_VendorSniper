@@ -7,8 +7,10 @@
 - Crafting tab: item names have more room.
 - Crafting tab: Check prices replaces Search under an opened craft. It updates its prices without leaving the tab.
 - Mat Sniper: a sound plays when it finds something under your price. The speaker button on the tab turns it on or off.
+- Buying any amount at a merchant rounds up for items sold in bundles: type 88 and you get 90, not 85.
 - Fixed: Buy missing could say it was done when nothing was bought. It now says what it didn't buy and why.
 - Fixed: Buy missing skipped materials as too expensive when its price for them was out of date. It now looks it up first.
+- Fixed: the text in the "Buy several stacks" window at merchants ran under its buttons.
 
 Thanks to Kimblee_NA for the sound idea!
 

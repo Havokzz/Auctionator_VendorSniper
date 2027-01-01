@@ -5,9 +5,10 @@ local _, VS = ...
 -- amount can be typed (instead of the game's right-click, which buys one). It's bought in as many purchases as
 -- needed, one stack each, a moment apart.
 --
--- The amount is capped by what you can afford, the room in your bags (free slots that can hold the item,
--- plus space left on stacks you already have), and the merchant's stock for limited items. Items that
--- cost something other than gold (tokens, currencies) aren't supported.
+-- What's typed is the least the player needs, so an item sold in bundles is rounded up. The amount is capped by what
+-- you can afford, the room in your bags (free slots that can hold the item, plus space left on stacks you already
+-- have), and the merchant's stock for limited items. Items that cost something other than gold (tokens, currencies)
+-- aren't supported.
 
 VS.MerchantBuy = {}
 local MerchantBuy = VS.MerchantBuy
@@ -95,10 +96,7 @@ local function Plan(index, wanted)
   local itemStack = select(8, C_Item.GetItemInfo(link)) or perPurchase
   -- some items are sold in fixed bundles (e.g. 5 at a time): buy whole bundles only
   local chunk = math.max(batch, perPurchase - perPurchase % batch)
-  local total, limit = math.floor(wanted / batch) * batch, nil
-  if total < wanted then
-    limit = ("sold in bundles of %d"):format(batch)
-  end
+  local total, limit = math.ceil(wanted / batch) * batch, nil
   if available >= 0 and total > available * batch then
     total, limit = available * batch, ("the merchant has only %d"):format(available * batch)
   end
@@ -192,11 +190,20 @@ end
 
 -- The "Buy how many?" box -------------------------------------------------------------------------
 
+-- The window is as tall as its text needs: what's above the text, the text, and the buttons at the bottom edge.
+local BUTTONS = 10 + 22 + 12 -- below the buttons, a button, and above them
+local function FitHeight()
+  local top, textTop = popup:GetTop(), popup.summary:GetTop()
+  local above = top and textTop and top - textTop or 96 -- (not placed on the screen yet)
+  popup:SetHeight(above + math.max(12, popup.summary:GetStringHeight() or 0) + BUTTONS)
+end
+
 local function UpdatePopup()
   local wanted = tonumber(popup.amount:GetText()) or 0
   local plan, err = Plan(popup.index, wanted)
   if not plan then
     popup.summary:SetText("|cffff5050" .. err .. "|r")
+    FitHeight()
     popup.buy:Disable()
     return
   end
@@ -208,10 +215,13 @@ local function UpdatePopup()
     text = ("%d for %s (%d purchase%s)"):format(plan.total, VS.FormatMoney(plan.cost), purchases,
       purchases == 1 and "" or "s")
     if plan.limit and plan.total < wanted then
-      text = text .. "\n|cffffd200Only " .. plan.total .. ": " .. plan.limit .. ".|r"
+      text = text .. "\n|cffff5050Only " .. plan.total .. ": " .. plan.limit .. ".|r"
+    elseif plan.total > wanted then
+      text = ("%s\n|cffffd200Rounded up: sold in bundles of %d.|r"):format(text, plan.batch)
     end
   end
   popup.summary:SetText(text)
+  FitHeight()
   popup.buy:SetEnabled(plan.total > 0)
 end
 
@@ -227,7 +237,7 @@ end
 local function CreatePopup()
   local UI = VS.UI
   popup = CreateFrame("Frame", "VendorSniperMerchantBuy", UIParent, "BasicFrameTemplateWithInset")
-  popup:SetSize(280, 140)
+  popup:SetSize(224, 152) -- (its height follows the text, see FitHeight)
   popup:SetFrameStrata("DIALOG")
   popup:EnableMouse(true)
   table.insert(UISpecialFrames, "VendorSniperMerchantBuy") -- Escape closes it
@@ -269,10 +279,10 @@ local function CreatePopup()
   popup.summary:SetPoint("RIGHT", popup, "RIGHT", -14, 0)
   popup.summary:SetWordWrap(true)
 
-  popup.buy = UI.FlatButton(popup, "Buy", 100, 22)
+  popup.buy = UI.FlatButton(popup, "Buy", 76, 22)
   popup.buy:SetPoint("BOTTOMRIGHT", popup, "BOTTOM", -4, 10)
   popup.buy:SetScript("OnClick", BuyFromPopup)
-  local cancel = UI.FlatButton(popup, "Cancel", 100, 22)
+  local cancel = UI.FlatButton(popup, "Cancel", 76, 22)
   cancel:SetPoint("BOTTOMLEFT", popup, "BOTTOM", 4, 10)
   cancel:SetScript("OnClick", function()
     popup:Hide()
@@ -303,6 +313,11 @@ function MerchantBuy.Open(index)
   popup.amount:HighlightText()
   popup.amount:SetFocus()
   UpdatePopup()
+  C_Timer.After(0, function() -- once it's drawn, its real measurements are known
+    if popup:IsShown() then
+      FitHeight()
+    end
+  end)
 end
 
 -- Right-click on merchant items ----------------------------------------------------------------------
