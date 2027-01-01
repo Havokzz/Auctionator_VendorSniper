@@ -76,7 +76,7 @@ opened. Returns nil for an unknown recipe, else a table:
 | Field | |
 |---|---|
 | `recipeID`, `name`, `profession`, `learned` | the recipe |
-| `itemID`, `made` | what one craft makes, and how many on average |
+| `itemID`, `made` | what one craft makes, and how many on average (for cooking, with the Master Chef talent) |
 | `cost` | the reagents at their cheapest, without the `unpriced` ones |
 | `unpriced` | how many reagents have no price |
 | `revenue` | what one craft sells for at its best, after the auction house's cut |

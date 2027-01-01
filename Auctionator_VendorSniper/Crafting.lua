@@ -5,6 +5,7 @@ local _, VS = ...
 --   revenue = items made x the best way to sell one: auction house (minus the 5% cut), a vendor, or
 --             disenchanting it and selling the materials (minus the 5% cut)
 --   profit  = revenue - cost
+-- Items made is an average: for cooking it counts the extra ones from Master Chef (see below).
 
 VS.Crafting = {}
 local Crafting = VS.Crafting
@@ -98,14 +99,96 @@ local function BestSale(itemID)
   return best, via, listed, sales
 end
 
--- Cost, sale value and profit of one recipe: { recipeID, profession, name, icon, output, link, made, cost,
+-- Master Chef ------------------------------------------------------------------------------------
+-- A legacy talent: "Your cooking recipes have a 50% chance to create an extra result", 10% a rank. Counted as that
+-- much of one more item per craft, also for the few recipes that make several. Each character's is saved, for the
+-- recipes of your other characters in tooltips, and for when the game doesn't say.
+local MASTER_CHEF = 1225457 -- its spell
+local CHEF_PER_RANK = 10
+local PROFESSIONS_TREE = 1187 -- the legacy talents' Professions tree
+
+local chefNode -- its place in the tree, once found
+
+-- This character's chance in %, 0 without the talent; nil when the game doesn't say.
+local function ReadMasterChef()
+  local configID = C_Traits.GetConfigIDByTreeID(PROFESSIONS_TREE)
+  if not configID then
+    return nil
+  end
+  if not chefNode then
+    for _, nodeID in ipairs(C_Traits.GetTreeNodes(PROFESSIONS_TREE) or {}) do
+      local node = C_Traits.GetNodeInfo(configID, nodeID)
+      for _, entryID in ipairs(node and node.entryIDs or {}) do
+        local entry = C_Traits.GetEntryInfo(configID, entryID)
+        local definition = entry and entry.definitionID and C_Traits.GetDefinitionInfo(entry.definitionID)
+        if definition and definition.spellID == MASTER_CHEF then
+          chefNode = nodeID
+        end
+      end
+    end
+  end
+  local node = chefNode and C_Traits.GetNodeInfo(configID, chefNode)
+  return node and type(node.activeRank) == "number" and node.activeRank * CHEF_PER_RANK or nil
+end
+
+-- The chance in % that crafting this recipe makes one more: 0 unless it's cooking and the character (this one, or
+-- the one with this key) has Master Chef.
+function Crafting.ExtraChance(recipeID, characterKey)
+  if not VS.Recipes.IsCooking(recipeID) then
+    return 0
+  end
+  local data = VendorSniperDB.characters[characterKey or VS.Recipes.CharacterKey()]
+  return data and data.masterChef or 0
+end
+
+local function UpdateMasterChef()
+  local data = VendorSniperDB and VendorSniperDB.characters and VendorSniperDB.characters[VS.Recipes.CharacterKey()]
+  if not data then
+    return -- no profession window opened yet, so nothing to count it for
+  end
+  local ok, percent = pcall(ReadMasterChef)
+  if not ok or not percent then
+    VS.Debug("Master Chef: not found (%s)", tostring(percent))
+    return
+  end
+  if percent ~= (data.masterChef or 0) then
+    data.masterChef = percent
+    VS.Debug("Master Chef: %d%%", percent)
+    VS.Fire("CRAFTING_CHANGED")
+  end
+end
+
+-- Talent changes come in bursts of events: look once, a moment after the last.
+local chefPending = false
+local function UpdateMasterChefSoon()
+  if chefPending then
+    return
+  end
+  chefPending = true
+  C_Timer.After(0.5, function()
+    chefPending = false
+    UpdateMasterChef()
+  end)
+end
+
+local chefEvents = CreateFrame("Frame")
+for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "TRAIT_CONFIG_LIST_UPDATED", "TRAIT_CONFIG_UPDATED",
+  "TRAIT_NODE_CHANGED", "TRAIT_TREE_CHANGED" }) do
+  VS.SafeRegister(chefEvents, event)
+end
+chefEvents:SetScript("OnEvent", UpdateMasterChefSoon)
+VS.On("RECIPES_CHANGED", UpdateMasterChefSoon) -- the character's first profession window
+
+-- Cost, sale value and profit of one recipe: { recipeID, profession, name, icon, output, link, made, extra, cost,
 -- unpriced, revenue, listed, via, sales, profit, age, craftable, sellRate, sold, ended, difficulty,
 -- reagents = { {itemID, quantity, price, source, buyer} } } (buyer: the character a vendor price is for).
 -- listed is what everything one craft makes sells for on the auction house before the 5% cut (nil when
 -- it's sold to a vendor). sales is what one craft makes sold each way, after the cut: { AH, vendor, disenchant }.
+-- made is an average, with extra: the chance in % of one more from Master Chef (nil without). characterKey: whose
+-- recipe it is, when not this character's.
 -- profit is nil when a price is missing, and for a recipe that makes no item (enchant is true then: only its cost
 -- counts).
-function Crafting.Evaluate(recipeID, recipe, professionName)
+function Crafting.Evaluate(recipeID, recipe, professionName, characterKey)
   local cost, unpriced, reagents = 0, 0, {}
   for _, reagent in ipairs(recipe.reagents) do
     local price, source, buyer = VS.Prices.Cheapest(reagent.itemID)
@@ -122,10 +205,12 @@ function Crafting.Evaluate(recipeID, recipe, professionName)
     sale, via, listed, sales = BestSale(recipe.output)
   end
   sales = sales or {}
+  local extra = recipe.output and Crafting.ExtraChance(recipeID, characterKey) or 0
+  local made = recipe.made + extra / 100
   for way, value in pairs(sales) do
-    sales[way] = math.floor(value * recipe.made)
+    sales[way] = math.floor(value * made)
   end
-  local revenue = sale and math.floor(sale * recipe.made) or nil
+  local revenue = sale and math.floor(sale * made) or nil
   local name, link, quality, sellRate, sold, ended
   if recipe.output then
     name, link, quality = C_Item.GetItemInfo(recipe.output)
@@ -141,11 +226,12 @@ function Crafting.Evaluate(recipeID, recipe, professionName)
     enchant = not recipe.output or nil,
     link = link,
     quality = quality,
-    made = recipe.made,
+    made = made,
+    extra = extra > 0 and extra or nil,
     cost = cost,
     unpriced = unpriced,
     revenue = revenue,
-    listed = revenue and listed and math.floor(listed * recipe.made) or nil,
+    listed = revenue and listed and math.floor(listed * made) or nil,
     via = via,
     sales = sales,
     profit = revenue and unpriced == 0 and (revenue - cost) or nil,

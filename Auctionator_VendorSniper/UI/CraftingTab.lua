@@ -236,6 +236,10 @@ local function ShowProfitTooltip(row)
   end
   local loss = AddLossChance(data)
   GameTooltip:AddLine(" ")
+  if data.extra then
+    GameTooltip:AddLine(("Master Chef makes an extra one %d%% of the time, so this counts %.1f per craft."):format(
+      data.extra, data.made), 0.6, 0.8, 1, true)
+  end
   if loss then
     GameTooltip:AddLine("The profit is an average: most disenchants give the cheaper material.", 0.6, 0.8, 1, true)
   end

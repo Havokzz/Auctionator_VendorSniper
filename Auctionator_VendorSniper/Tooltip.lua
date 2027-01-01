@@ -241,8 +241,9 @@ local VIA_TEXT = {
   disenchant = "disenchanted, after the 5% cut",
 }
 
--- owner: another character's name, when the recipe is from their profession; shown with the profit.
-local function AddRecipeLines(tooltip, recipeID, recipe, owner)
+-- owner, ownerKey: another character's name and key, when the recipe is from their profession; the name is shown
+-- with the profit.
+local function AddRecipeLines(tooltip, recipeID, recipe, owner, ownerKey)
   local suffix = owner and (" (" .. owner .. ")") or ""
   if not recipe.output then
     -- enchants make no item: only what the materials cost
@@ -259,7 +260,7 @@ local function AddRecipeLines(tooltip, recipeID, recipe, owner)
     end
     return
   end
-  local row = VS.Crafting.Evaluate(recipeID, recipe)
+  local row = VS.Crafting.Evaluate(recipeID, recipe, nil, ownerKey)
   local profitText = "?"
   if row.profit then
     local color = row.profit >= 0 and GREEN_TEXT or RED_TEXT
@@ -310,7 +311,7 @@ local function AddRecipeItemLines(tooltip, link)
     return -- none of your characters has opened this profession's window, or none can learn it
   end
   local owner = key ~= VS.Recipes.CharacterKey() and key:match("^[^-]+") or nil
-  AddRecipeLines(tooltip, recipeID, recipe, owner)
+  AddRecipeLines(tooltip, recipeID, recipe, owner, key)
   if owner and learned then -- the game's "Already known" is only for the character you're on
     tooltip:AddLine(("   %s already knows this recipe"):format(owner), DETAIL.r, DETAIL.g, DETAIL.b)
   end

@@ -66,6 +66,7 @@ Lists your recipes by profit, or by any column you click: material cost (from th
 - **Enchants** are listed after everything else, whatever the order, since they can't be sold: open one to buy its materials.
 - **Search** finds a craft by its name or its recipe's name, so "transmute" lists all your transmutes.
 - A recipe **on cooldown**, like Mooncloth or a transmute, has a clock before its name, and **In bags** shows how long until you can craft it again. You can still buy its materials.
+- **Cooking** profits count the extra food from your Master Chef talent.
 - **Skill-up colours**: the **Prof.** column is orange, yellow, green or grey, as in the profession window. Click its header to put the recipes that still give skill points first.
 - Click a **column header** to sort by it, and again to reverse. **By profession** lists each profession under its own heading; click a heading to fold it up.
 - **Sells for** is the best of the auction house (AH), a vendor and disenchanting (DE). For Bind on Pickup items, disenchanting only counts on a character with Enchanting.

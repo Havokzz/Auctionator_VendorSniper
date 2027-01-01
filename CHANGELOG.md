@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Crafting profit: cooking counts the extra food from your Master Chef talent.
+
 ## 2.18.0
 
 - Vendor Deals: disenchant deals show while the scan runs (a ~ marks an estimate), and no longer vanish in a rescan.

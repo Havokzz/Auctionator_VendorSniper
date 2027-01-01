@@ -11,7 +11,9 @@ function wipe(t) for k in pairs(t) do t[k] = nil end return t end
 C_Timer = { After = function(_, fn) TIMERS[#TIMERS + 1] = fn end }
 function RunTimers() for _ = 1, 10 do local t = TIMERS; TIMERS = {}; if #t == 0 then return end
   for _, fn in ipairs(t) do fn() end end end
+HOOKS = {}
 function hooksecurefunc(t, name, fn)
+  if name == "UpdateTotal" then HOOKS[#HOOKS + 1] = fn end
   local old = t[name]
   t[name] = function(...) local r = { old(...) }; fn(...); return unpack(r) end
 end
@@ -124,6 +126,27 @@ c.check(L("AF.Total:GetText()") == "To Craft: 752712c\nProfit: 34741c\n" + SALES
 c.check(L("AF:GetHeight()") == 96, "its frame grows by four lines (16 each)")
 c.check(L("OwnText()") is None, "Profiteer's own block stays hidden")
 
+# a cooking craft with the Master Chef talent: 64c to make, 1.5 of them sell for 130c, so 66c; Auctionator, which
+# doesn't know the talent, writes its own numbers
+lua.execute('''function strsplit(sep, text) local t = {}; for part in (text .. sep):gmatch("(.-)" .. sep) do t[#t + 1] = part end
+    return unpack(t) end
+  AUCTIONATOR_L_TO_CRAFT_COLON, AUCTIONATOR_L_PROFIT_COLON = "Coste:", "Ganancia:"
+  OLD, RECIPES[100].made = EVAL, 1
+  EVAL = { output = 1, made = 1.5, cost = 64, unpriced = 0, profit = 66, via = "AH", extra = 50, sales = { AH = 130, vendor = 4 } }
+  TEXT, OLDTOTAL = "Coste: <white>64c|r\\nGanancia: <white>23c|r", AF.UpdateTotal
+  function Text() AF.Total:SetText(TEXT); AF.height = 32; for _, fn in ipairs(HOOKS) do fn(AF) end; return AF.Total:GetText() end''')
+c.check(L("Text()") == "Coste: <white>64c|r\nGanancia: <white>66c|r\n|cffff9040Master Chef Bonus: |r<white>50%|r\n"
+        "<blue>AH: |r|cff40ff40130c|r\n<coin>Vendor: |r<grey>4c|r\n<gold>Sell rate: |r<white><green>64%|r (16 of 25 sold)|r",
+        "Master Chef: said under the profit, and every number counts it, in Auctionator's lines too, in any language")
+c.check(L("AF:GetHeight()") == 96, "its frame has room for the six lines")
+lua.execute("TEXT = TEXT .. ' (no price data)'; EVAL.profit, EVAL.sales.AH, EVAL.via = -61, 3, 'vendor'")
+c.check("Ganancia: <white><red>-61c|r|r (no price data)\n" in L("Text()"), "a loss in red; Auctionator's warning stays")
+lua.execute("EVAL.extra = 20")
+c.check("Master Chef Bonus: |r<white>20%|r" in L("Text()"), "2/5 in the talent: 20%")
+lua.execute("EVAL.extra = nil")
+c.check(L("Text()").startswith("Coste: <white>64c|r\nGanancia: <white>23c|r (no price data)\n"), "without the talent: Auctionator's own lines, untouched")
+lua.execute("EVAL = OLD; AF:UpdateTotal()")
+
 lua.execute("Pick({ recipeID = 200, name = 'Iron Buckle' })")
 c.check(L("AF.Total:GetText()") == "To Craft: 752712c\nProfit: 34741c" and L("AF:GetHeight()") == 32,
         "a recipe Profiteer doesn't know, with no sales yet: Auctionator's lines untouched")
@@ -150,6 +173,11 @@ lua.execute("BIND = 1; EVAL.via, EVAL.sales = 'vendor', { vendor = 300 }; Pick(R
 c.check("AH: " not in L("OwnText()") and "DE: " not in L("OwnText()") and "<coin>Vendor: |r|cff40ff40300c|r" in L("OwnText()"),
         "it binds when crafted and this character can't disenchant: only the vendor")
 lua.execute("BIND = 0")
+lua.execute('''KEEP = EVAL; RECIPES[100].made = 1
+  EVAL = { output = 1, made = 1.5, cost = 64, unpriced = 0, profit = 66, via = "AH", extra = 50, sales = { AH = 130 } }; Pick(RECIPE)''')
+c.check(L("OwnText()").startswith("<gold>To Craft: |r<white>64c|r\n<gold>Profit: |r<white>66c|r\n|cffff9040Master Chef Bonus: |r<white>50%|r\n"
+        "<blue>AH: |r|cff40ff40130c|r"), "without Auctionator's lines: the same")
+lua.execute("EVAL = KEEP")
 lua.execute("EVAL = { output = 1, cost = 5000, unpriced = 1, profit = nil, sales = {} }; Pick(RECIPE)")
 c.check("To Craft: |r<white>5000c +?|r" in L("OwnText()") and "Profit: |r<white>?|r" in L("OwnText()"),
         "a material with no price: To Craft '+?', Profit '?'")

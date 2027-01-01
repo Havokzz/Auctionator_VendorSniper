@@ -241,15 +241,48 @@ local function AddSaleLines(lines, row)
   end
 end
 
--- What each way of selling pays, for the recipe a schematic form shows. Empty for enchants, or when it's off.
-local function SaleLines(form)
-  local lines = {}
+-- "Master Chef Bonus: 50%", under the profit: a cooking craft's numbers all count the talent's extra food. Orange, a
+-- colour none of the lines around it has.
+local CHEF = "|cffff9040"
+
+local function MasterChefLine(row)
+  return row.extra and (CHEF .. "Master Chef Bonus: |r"
+    .. WHITE_FONT_COLOR:WrapTextInColorCode(("%d%%"):format(row.extra))) or nil
+end
+
+local function CostText(row)
+  return WHITE_FONT_COLOR:WrapTextInColorCode(row.cost and row.cost > 0
+    and (Money(row.cost) .. (row.unpriced > 0 and " +?" or "")) or "?")
+end
+
+local function ProfitLineText(row)
+  return WHITE_FONT_COLOR:WrapTextInColorCode(row.profit == nil and "?"
+    or row.profit >= 0 and Money(row.profit)
+    or RED_FONT_COLOR:WrapTextInColorCode("-" .. Money(-row.profit)))
+end
+
+-- Auctionator's text with our numbers in its "To Craft:" and "Profit:" lines: its own don't know about Master Chef, so
+-- they wouldn't fit the lines below. A warning it put after the profit ("no price data") stays.
+local function WithOurNumbers(text, row)
+  local labels = { [AUCTIONATOR_L_TO_CRAFT_COLON or 1] = CostText, [AUCTIONATOR_L_PROFIT_COLON or 2] = ProfitLineText }
+  local lines = { strsplit("\n", text) }
+  for index, line in ipairs(lines) do
+    for label, Text in pairs(labels) do
+      if type(label) == "string" and line:sub(1, #label) == label then
+        lines[index] = label .. " " .. Text(row) .. (line:match(".*|r(.*)$") or "")
+      end
+    end
+  end
+  return table.concat(lines, "\n")
+end
+
+-- The numbers of the recipe a schematic form shows. nil for enchants, or when it's off.
+local function ShownCraft(form)
   local info = form and form.GetRecipeInfo and form:GetRecipeInfo()
   local recipe = info and VS.GetSetting("professionProfits") ~= false and Recipes.ReadRecipe(info.recipeID, true)
   if recipe and recipe.output then
-    AddSaleLines(lines, Crafting.Evaluate(info.recipeID, recipe))
+    return Crafting.Evaluate(info.recipeID, recipe)
   end
-  return lines
 end
 
 -- "Sell rate: 64% (16 of 25 sold)" for the recipe a schematic form shows, or nil.
@@ -270,7 +303,12 @@ local function AddOwnLines(frame)
   if not frame.Total then
     return
   end
-  local lines = SaleLines(frame:GetParent())
+  local lines = {}
+  local row = ShownCraft(frame:GetParent())
+  if row then
+    lines[1] = MasterChefLine(row)
+    AddSaleLines(lines, row)
+  end
   lines[#lines + 1] = SellRateLine(frame:GetParent())
   if #lines == 0 then
     return
@@ -278,7 +316,7 @@ local function AddOwnLines(frame)
   local before = frame.Total:GetText()
   local added = #lines
   if before and before ~= "" then
-    table.insert(lines, 1, before)
+    table.insert(lines, 1, row and row.extra and WithOurNumbers(before, row) or before)
   else
     added = added - 1 -- its height already has room for one line
   end
@@ -324,15 +362,10 @@ local function OwnInfoLines(form)
     local recipe = Recipes.ReadRecipe(info.recipeID, true)
     if recipe and #recipe.reagents > 0 then
       local row = Crafting.Evaluate(info.recipeID, recipe)
-      local cost = row.cost and row.cost > 0 and (Money(row.cost) .. (row.unpriced > 0 and " +?" or "")) or "?"
-      lines[#lines + 1] = NORMAL_FONT_COLOR:WrapTextInColorCode("To Craft: ")
-        .. WHITE_FONT_COLOR:WrapTextInColorCode(cost)
+      lines[#lines + 1] = NORMAL_FONT_COLOR:WrapTextInColorCode("To Craft: ") .. CostText(row)
       if recipe.output then
-        local profit = row.profit == nil and "?"
-          or row.profit >= 0 and Money(row.profit)
-          or RED_FONT_COLOR:WrapTextInColorCode("-" .. Money(-row.profit))
-        lines[#lines + 1] = NORMAL_FONT_COLOR:WrapTextInColorCode("Profit: ")
-          .. WHITE_FONT_COLOR:WrapTextInColorCode(profit)
+        lines[#lines + 1] = NORMAL_FONT_COLOR:WrapTextInColorCode("Profit: ") .. ProfitLineText(row)
+        lines[#lines + 1] = MasterChefLine(row)
         AddSaleLines(lines, row)
       end
     end

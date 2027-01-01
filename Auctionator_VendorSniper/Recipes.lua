@@ -104,6 +104,26 @@ local function EachRecipe(fn, allCharacters)
   end
 end
 
+-- Whether it's a cooking recipe: one any of your characters has seen in a Cooking window, learned or not.
+local COOKING = 185
+local cooking -- recipeID -> true, made when first asked for
+
+function Recipes.IsCooking(recipeID)
+  if not cooking then
+    cooking = {}
+    for _, data in pairs(VendorSniperDB.characters or {}) do
+      for _, group in ipairs(type(data) == "table" and { data.professions or {}, data.unlearned or {} } or {}) do
+        for _, profession in pairs(group) do
+          for id in pairs(profession.professionID == COOKING and profession.recipes or {}) do
+            cooking[id] = true
+          end
+        end
+      end
+    end
+  end
+  return cooking[recipeID] == true
+end
+
 -- A recipe by its ID (the spell a trainer teaches): recipe, professionName, learned. Saved recipes first,
 -- then the game's own data, which may answer while the profession window is closed.
 function Recipes.Find(recipeID)
@@ -181,6 +201,7 @@ local function Capture()
   data.unlearned = data.unlearned or {}
   local professionID = profession.professionID
   data.unlearned[professionName] = { updated = time(), professionID = professionID, recipes = unlearned }
+  cooking = nil -- (gathered again when next asked for)
   VS.Debug("recipes: %s, %d not learned yet", professionName, unlearnedCount)
   if count == 0 then
     return -- nothing is learned; keep the Crafting tab as it was

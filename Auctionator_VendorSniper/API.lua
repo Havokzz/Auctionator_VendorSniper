@@ -137,11 +137,11 @@ function API.GetCraftInfo(recipeID)
   end
   local reagents, cost, unpriced = Reagents(recipe)
   local info = { recipeID = recipeID, name = recipe.name, profession = profession, learned = learned and true or false,
-    itemID = recipe.output, made = recipe.output and recipe.made or nil, cost = cost, unpriced = unpriced,
+    itemID = recipe.output, cost = cost, unpriced = unpriced,
     reagents = reagents }
   if recipe.output then
     local row = VS.Crafting.Evaluate(recipeID, recipe, profession)
-    info.name = row.name
+    info.name, info.made = row.name, row.made
     info.revenue, info.soldBy, info.profit = row.revenue, SOURCES[row.via or ""], row.profit
   end
   return info
