@@ -292,7 +292,7 @@ local function TraceOnce(text, ...)
   end
 end
 
--- Recipe items: the recipe they teach is the name after "Pattern: ", "Plans: ", "Recipe: " and so on.
+-- Recipe items ("Pattern: Runecloth Bag"): the profit of the craft they teach.
 local function AddRecipeItemLines(tooltip, link)
   if VS.GetSetting("recipeTooltips") == false then
     return
@@ -302,11 +302,7 @@ local function AddRecipeItemLines(tooltip, link)
     return
   end
   local name = (C_Item.GetItemNameByID and C_Item.GetItemNameByID(itemID)) or C_Item.GetItemInfo(link)
-  if not name then
-    return -- the item's data hasn't loaded yet
-  end
-  local taught = name:match("^.-:%s*(.+)$")
-  local recipeID, recipe, _, learned, key = VS.Recipes.FindByName(taught or name, true)
+  local recipeID, recipe, _, learned, key = VS.Recipes.FindForItem(itemID, name)
   if not recipe then
     return -- none of your characters has opened this profession's window, or none can learn it
   end

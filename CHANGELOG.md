@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Crafting profit: cooking counts the extra food from your Master Chef talent.
+- Fixed: some recipe items showed no crafting profit, like Elixir of Superior Defense and the transmutes.
 
 ## 2.18.0
 

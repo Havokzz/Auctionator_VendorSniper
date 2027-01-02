@@ -143,20 +143,40 @@ function Recipes.Find(recipeID)
   end
 end
 
--- A saved recipe by its name, e.g. "Runecloth Bag" for "Pattern: Runecloth Bag": recipeID, recipe,
--- professionName, learned, characterKey. With allCharacters, your other characters' recipes are searched
--- after this character's (a recipe item bought on one character is often for another).
-function Recipes.FindByName(name, allCharacters)
-  name = name:lower()
+-- The first saved recipe that Matches(recipeID, recipe): recipeID, recipe, professionName, learned, characterKey.
+local function FirstMatch(Matches, allCharacters)
   local result
   EachRecipe(function(recipeID, recipe, professionName, learned, key)
-    if recipe.name and recipe.name:lower() == name then
+    if Matches(recipeID, recipe) then
       result = { recipeID, recipe, professionName, learned, key }
       return true
     end
   end, allCharacters)
   if result then
     return result[1], result[2], result[3], result[4], result[5]
+  end
+end
+
+-- A saved recipe by its name: recipeID, recipe, professionName, learned, characterKey. With allCharacters, your other
+-- characters' recipes are searched after this character's.
+function Recipes.FindByName(name, allCharacters)
+  name = name:lower()
+  return FirstMatch(function(_, recipe)
+    return recipe.name ~= nil and recipe.name:lower() == name
+  end, allCharacters)
+end
+
+-- The saved recipe an item teaches, the same way; of all your characters, as a recipe item bought on one is often for
+-- another. By the game's own tables (RecipeItems.lua), or for an item they don't have by its name: "Runecloth Bag" for
+-- "Pattern: Runecloth Bag". name: the item's, nil while it isn't loaded.
+function Recipes.FindForItem(itemID, name)
+  local teaches = VS.RecipeItems.Teaches(itemID)
+  if teaches then
+    return FirstMatch(function(recipeID)
+      return recipeID == teaches
+    end, true)
+  elseif name then
+    return Recipes.FindByName(name:match("^.-:%s*(.+)$") or name, true)
   end
 end
 

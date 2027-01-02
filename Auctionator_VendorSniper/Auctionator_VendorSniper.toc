@@ -29,6 +29,7 @@ Sales.lua
 Shop.lua
 CraftBuy.lua
 MerchantBuy.lua
+RecipeItems.lua
 Recipes.lua
 Cooldowns.lua
 Crafting.lua
